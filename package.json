@@ -1,0 +1,14 @@
+{
+  "name": "teddy",
+  "productName": "Teddy",
+  "version": "1.0.0",
+  "description": "A small teddy bear that lives on my desktop. Personal use only.",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.8.2"
+  }
+}

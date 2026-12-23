@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<title>Teddy</title>
+<link rel="stylesheet" href="teddy.css">
+</head>
+<body>
+
+<div id="bubble" class="hit" role="status">
+  <p id="words"></p>
+  <div id="choices"></div>
+</div>
+
+<!-- Teddy is drawn here. teddy.js moves the named parts. -->
+<svg id="bear" viewBox="0 0 240 250" aria-hidden="true">
+  <defs>
+    <radialGradient id="fur" cx=".38" cy=".26" r=".88">
+      <stop offset="0" stop-color="#E9BA86"/>
+      <stop offset=".55" stop-color="#D0955C"/>
+      <stop offset="1" stop-color="#B47541"/>
+    </radialGradient>
+    <radialGradient id="cream" cx=".45" cy=".32" r=".85">
+      <stop offset="0" stop-color="#FFF5E4"/>
+      <stop offset="1" stop-color="#F1D8B4"/>
+    </radialGradient>
+    <radialGradient id="shadow">
+      <stop offset="0" stop-color="#2B1A10" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#2B1A10" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <ellipse id="shade" cx="120" cy="240" rx="88" ry="9" fill="url(#shadow)"/>
+
+  <g id="all" class="hit" stroke-linecap="round" stroke-linejoin="round">
+    <g id="trunk">
+      <path d="M120 128C162 128 183 168 183 199C183 227 154 239 120 239C86 239 57 227 57 199C57 168 78 128 120 128Z" fill="url(#fur)" stroke="#7F4E2C" stroke-width="3"/>
+      <ellipse cx="120" cy="195" rx="37" ry="35" fill="url(#cream)"/>
+      <path d="M120 168V222" fill="none" stroke="#D9B98C" stroke-width="2" stroke-dasharray="5 5"/>
+    </g>
+
+    <g id="footL">
+      <ellipse rx="27" ry="25" fill="url(#fur)" stroke="#7F4E2C" stroke-width="3"/>
+      <ellipse cy="5" rx="13.5" ry="11.5" fill="#F6CDB4"/>
+      <circle cx="-13" cy="-9" r="4.4" fill="#F6CDB4"/>
+      <circle cy="-14" r="4.8" fill="#F6CDB4"/>
+      <circle cx="13" cy="-9" r="4.4" fill="#F6CDB4"/>
+    </g>
+    <g id="footR">
+      <ellipse rx="27" ry="25" fill="url(#fur)" stroke="#7F4E2C" stroke-width="3"/>
+      <ellipse cy="5" rx="13.5" ry="11.5" fill="#F6CDB4"/>
+      <circle cx="-13" cy="-9" r="4.4" fill="#F6CDB4"/>
+      <circle cy="-14" r="4.8" fill="#F6CDB4"/>
+      <circle cx="13" cy="-9" r="4.4" fill="#F6CDB4"/>
+    </g>
+
+    <g id="head">
+      <g id="earL">
+        <circle cx="62" cy="38" r="23" fill="url(#fur)" stroke="#7F4E2C" stroke-width="3"/>
+        <circle cx="64" cy="41" r="12.5" fill="#F6CDB4"/>
+      </g>
+      <g id="earR">
+        <circle cx="178" cy="38" r="23" fill="url(#fur)" stroke="#7F4E2C" stroke-width="3"/>
+        <circle cx="176" cy="41" r="12.5" fill="#F6CDB4"/>
+      </g>
+      <path d="M120 21C168 21 196 53 196 91C196 127 163 147 120 147C77 147 44 127 44 91C44 53 72 21 120 21Z" fill="url(#fur)" stroke="#7F4E2C" stroke-width="3"/>
+      <path d="M110 24C108 13 118 9 121 17C125 8 136 13 131 24" fill="url(#fur)" stroke="#7F4E2C" stroke-width="3"/>
+      <path d="M111.500 26Q120 20 129.500 26L128 29H113Z" fill="#E2B17C"/>
+      <path d="M120 36V60" fill="none" stroke="#B47541" stroke-width="2" stroke-dasharray="4 5" opacity=".75"/>
+
+      <g id="blush" fill="#F0796B">
+        <ellipse cx="69" cy="110" rx="13" ry="8"/>
+        <ellipse cx="171" cy="110" rx="13" ry="8"/>
+      </g>
+
+      <ellipse cx="120" cy="115" rx="33" ry="25" fill="url(#cream)"/>
+
+      <g id="brows" fill="none" stroke="#7F4E2C" stroke-width="3.4">
+        <path d="M82 70Q89 65.500 96 69"/>
+        <path d="M144 69Q151 65.500 158 70"/>
+      </g>
+
+      <g id="eyesOpen">
+        <g id="eyeL">
+          <ellipse cx="89" cy="90" rx="9.500" ry="11.500" fill="#33201A"/>
+          <circle cx="92.300" cy="85.500" r="3.900" fill="#fff"/>
+          <circle cx="86" cy="95" r="1.900" fill="#fff" opacity=".85"/>
+        </g>
+        <g id="eyeR">
+          <ellipse cx="151" cy="90" rx="9.500" ry="11.500" fill="#33201A"/>
+          <circle cx="154.300" cy="85.500" r="3.900" fill="#fff"/>
+          <circle cx="148" cy="95" r="1.900" fill="#fff" opacity=".85"/>
+        </g>
+      </g>
+      <g id="eyesHappy" fill="none" stroke="#33201A" stroke-width="4.600">
+        <path d="M79 94Q89 80 99 94"/>
+        <path d="M141 94Q151 80 161 94"/>
+      </g>
+      <g id="eyesAsleep" fill="none" stroke="#33201A" stroke-width="4.200">
+        <path d="M79 90Q89 99 99 90"/>
+        <path d="M141 90Q151 99 161 90"/>
+      </g>
+
+      <path d="M120 98C129 98 133 101 131 105C129 110 124 112 120 112C116 112 111 110 109 105C107 101 111 98 120 98Z" fill="#4A2C20"/>
+      <ellipse cx="116" cy="102" rx="4" ry="1.900" fill="#fff" opacity=".5"/>
+      <g id="mouthSmile" fill="none" stroke="#4A2C20" stroke-width="3">
+        <path d="M120 112V117"/>
+        <path d="M107 118Q113 126 120 117Q127 126 133 118"/>
+      </g>
+      <g id="mouthOpen">
+        <path d="M107 117Q120 121 133 117Q132 134 120 134Q108 134 107 117Z" fill="#7C2F2C" stroke="#4A2C20" stroke-width="2.600"/>
+        <path d="M112 128Q120 123 128 128Q125 133 120 133Q115 133 112 128Z" fill="#EE8580"/>
+      </g>
+    </g>
+
+    <g id="bow" stroke="#1B5A58" stroke-width="2.600">
+      <path d="M118 153C108 139 93 138 90 144C87 150 87 157 90 163C93 169 108 167 118 155Z" fill="#35A09A"/>
+      <path d="M122 153C132 139 147 138 150 144C153 150 153 157 150 163C147 169 132 167 122 155Z" fill="#35A09A"/>
+      <path d="M97 149L108 153M97 158L108 155M143 149L132 153M143 158L132 155" fill="none" stroke-width="2"/>
+      <rect x="112" y="145" width="16" height="17" rx="6" fill="#2A8580"/>
+    </g>
+
+    <g id="armL">
+      <path d="M-12 -4C-12 -13 12 -13 12 -4L14 38C15 56 -15 56 -14 38Z" fill="url(#fur)" stroke="#7F4E2C" stroke-width="3"/>
+      <ellipse id="palmL" cy="37" rx="7.5" ry="8" fill="#F6CDB4"/>
+    </g>
+    <g id="armR">
+      <path d="M-12 -4C-12 -13 12 -13 12 -4L14 38C15 56 -15 56 -14 38Z" fill="url(#fur)" stroke="#7F4E2C" stroke-width="3"/>
+      <ellipse id="palmR" cy="37" rx="7.5" ry="8" fill="#F6CDB4"/>
+    </g>
+  </g>
+
+  <g id="extras"></g>
+</svg>
+
+<script src="teddy.js"></script>
+</body>
+</html>

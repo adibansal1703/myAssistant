@@ -1,0 +1,104 @@
+:root {
+  --bear: 88px;           /* Teddy's height; main.js sends the real value */
+  --paper: #FFFBF4;
+  --ink: #43291C;
+  --line: #E2C49C;
+  --teal: #267F7A;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  font: 600 13.5px/1.42 "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  color: var(--ink);
+}
+
+#bear {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  height: var(--bear);
+  width: calc(var(--bear) * .96);
+  margin-left: calc(var(--bear) * -.48);
+  overflow: visible;
+}
+
+#all { cursor: grab; }
+.held #all { cursor: grabbing; }
+
+#bubble {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: max-content;
+  max-width: 236px;
+  padding: 9px 14px 10px;
+  background: var(--paper);
+  border: 1.5px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 3px 10px rgb(43 26 16 / .22);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px) scale(.94);
+  transition: opacity .16s ease-out, transform .16s ease-out, visibility 0s .16s;
+}
+
+#bubble.open {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity .16s ease-out, transform .16s ease-out;
+}
+
+/* the little pointer from the bubble to his head */
+#bubble::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--tail, 50%) - 7px);
+  bottom: -7.5px;
+  width: 12px;
+  height: 12px;
+  background: var(--paper);
+  border: solid var(--line);
+  border-width: 0 1.5px 1.5px 0;
+  border-bottom-right-radius: 4px;
+  transform: rotate(45deg);
+}
+
+/* near the top of the screen he holds the bubble in front of him instead */
+#bubble.low::after { display: none; }
+
+#words {
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+#choices { display: flex; gap: 6px; margin-top: 8px; }
+#choices:empty { display: none; }
+
+#choices button {
+  flex: 1 1 auto;
+  padding: 5px 10px 6px;
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: var(--teal);
+  background: #E3F2F0;
+  border: 0;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+#choices button:first-child { color: #fff; background: var(--teal); }
+#choices button:hover { filter: brightness(.94); }
+
+@media (prefers-reduced-motion: reduce) {
+  #bubble, #bubble.open { transition: none; transform: none; }
+}

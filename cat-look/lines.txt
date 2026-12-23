@@ -1,0 +1,157 @@
+# This is everything Teddy says. Change it however you like, then save.
+# He picks up your changes by himself, no restart needed.
+#
+#   One line = one thing he can say. He picks one at random.
+#   {name} becomes your name.
+#   Lines that start with # are notes for you. He skips them.
+
+[my name]
+Aditi
+
+
+# ----- When you sign in, or come back after a few hours -----
+
+[morning]
+Good morning, {name}! Ready when you are.
+Morning, {name}! Did you have breakfast?
+A new day, {name}. I saved you a spot.
+
+[afternoon]
+Good afternoon, {name}!
+Hi {name}! How is your day going?
+Hi {name}! Have you had lunch yet?
+
+[evening]
+Good evening, {name}!
+Hi {name}! One more round, or winding down?
+Evening, {name}. You made it through the day.
+
+[night]
+It's late, {name}. Let's keep this short.
+Still up, {name}? I'll stay with you.
+Night owl mode, {name}? Get some water first.
+
+
+# ----- When you come back after a short break -----
+
+[back]
+I missed you this much! *stretches arms*
+You're back! I kept your place.
+There you are!
+Welcome back, {name}.
+
+
+# ----- When you click him -----
+
+[clicked]
+Mew! Do you like my bows?
+*licks nose*
+Hehe! Again, again!
+*happy wiggle*
+You found my giggle button.
+Hug? I have two arms ready.
+Hi!
+Hello, {name}!
+I'm right here.
+That tickles!
+Boop!
+You're doing better than you think.
+One thing at a time. We've got this.
+Need something? Right-click me.
+
+
+# ----- When you stroke his head with the mouse -----
+
+[petted]
+I'm melting. Don't stop.
+You give the best head pats, {name}.
+*purrrrr*
+Mmm, that's nice.
+A little to the left...
+Best part of my day.
+Okay, five more minutes of this.
+
+
+# ----- When you pick him up and put him somewhere new -----
+
+[moved]
+Wheee! Do that again!
+I can fly!
+Ooh, nice view.
+I like it here.
+New spot! Thank you.
+
+
+# ----- Now and then while you work -----
+
+[chatter]
+Psst. You're my favorite human.
+I counted my paws. Still four!
+Just checking on you, {name}. Okay, carry on.
+Shoulders down. Better?
+What's the next small step?
+Done is better than perfect.
+I believe in you. Also in snacks.
+Save your work! I'll wait.
+Look at something far away for a bit. Your eyes will thank you.
+
+
+# ----- After an hour without a break -----
+
+[break]
+That's an hour, {name}. Stand up and stretch with me?
+Water break! I'll watch the screen.
+An hour already! Walk to the window and back?
+
+
+# ----- When you open certain apps or websites -----
+# He looks for these words in the title of the window you're using.
+# Add your own the same way: [when: word, another word]
+# If two match, the one higher up wins.
+
+[when: youtube music, spotify]
+Good song. I'm nodding along.
+Turn it up a little?
+
+[when: youtube]
+Ooh, what are we watching?
+One video, {name}. Okay, maybe two.
+
+[when: linkedin, naukri, indeed, internshala]
+Job hunting? One careful application beats ten rushed ones.
+They'd be lucky to have you, {name}.
+Check that the company is real before you share anything.
+
+[when: gmail, outlook]
+Any good news in there?
+Read it twice, send it once.
+
+[when: claude, chatgpt, gemini]
+Say hi from me!
+Two helpers are better than one.
+
+[when: visual studio code, github, powershell, command prompt]
+Ooh, code. I'll keep you company.
+If it breaks, read the error slowly. It usually tells you why.
+
+[when: google docs, - word]
+Messy draft first. Fix it later.
+Don't forget to save!
+
+[when: google sheets, - excel]
+So many tiny boxes.
+Double-check the totals, {name}.
+
+[when: netflix, prime video, hotstar]
+Movie time! Scoot over.
+No spoilers, please.
+
+[when: amazon, flipkart, myntra, meesho]
+Leave it in the cart until tomorrow. Old cat trick.
+Ooh, is it for me?
+
+
+# ----- When to stay quiet -----
+# In these windows he doesn't start talking by himself. Reminders you set still come through.
+
+[quiet when: zoom meeting, google meet, meet -, microsoft teams, webex, slide show]
