@@ -21,7 +21,7 @@ body {
 
 form {
   display: grid;
-  grid-template-rows: auto 1fr auto;
+  grid-template: auto 1fr / minmax(0, 1fr);
   gap: 6px;
   height: 100%;
   padding: 8px 10px 9px;
@@ -56,6 +56,10 @@ header { display: flex; justify-content: space-between; align-items: center; fon
 #log .me { align-self: flex-end; color: #fff; background: var(--teal); border-bottom-right-radius: 4px; }
 #log .trouble { align-self: flex-start; background: #FBE3E0; }
 
+#emojis:not([hidden]) { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; }
+#emojis button { padding: 2px 0 3px; font-size: 16px; background: none; }
+#emojis button:hover { background: var(--cream); }
+
 .row { display: flex; gap: 6px; }
 input {
   flex: 1;
@@ -82,6 +86,7 @@ button {
 button[type="submit"] { color: #fff; background: var(--teal); }
 button:hover { filter: brightness(.95); }
 button:disabled { opacity: .5; cursor: default; }
+#smile { padding: 3px 6px 4px; font-size: 15px; }
 #close { padding: 1px 7px 2px; -webkit-app-region: no-drag; }
 
 :is(input, button):focus-visible { outline: 2.5px solid var(--teal); outline-offset: 2px; }

@@ -6,6 +6,8 @@ const form = document.getElementById('form');
 const log = document.getElementById('log');
 const what = document.getElementById('what');
 const send = form.querySelector('[type="submit"]');
+const emojis = document.getElementById('emojis');
+const smile = document.getElementById('smile');
 let thinking = null;
 
 function add(who, text) {
@@ -21,6 +23,7 @@ form.addEventListener('submit', e => {
   e.preventDefault();
   const text = what.value.trim();
   if (!text || thinking) return;
+  showEmojis(false);
   add('me', text);
   what.value = '';
   thinking = add('teddy', '…');
@@ -35,5 +38,31 @@ teddy.on('reply', ({ text, trouble }) => {
   add(trouble ? 'trouble' : 'teddy', text);
 });
 
+/* ---------- Emojis ---------- */
+
+for (const emoji of ['😂', '🤣', '😊', '🥰', '😍', '😘', '😎', '🤔', '🙄', '😭', '🥺', '😴', '😤', '😡', '😱', '🤗',
+  '👍', '🙏', '👏', '💪', '💖', '🔥', '✨', '🎉', '🧸', '🐥', '🌸', '☕', '🍕', '🍫', '📚', '💻']) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = emoji;
+  button.addEventListener('click', () => {
+    what.setRangeText(emoji, what.selectionStart, what.selectionEnd, 'end');      // where the cursor is
+    what.focus();
+  });
+  emojis.append(button);
+}
+
+function showEmojis(on) {
+  emojis.hidden = !on;
+  smile.setAttribute('aria-expanded', on);
+  log.scrollTop = log.scrollHeight;
+  what.focus();
+}
+smile.addEventListener('click', () => showEmojis(emojis.hidden));
+
 document.getElementById('close').addEventListener('click', () => close());
-addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (emojis.hidden) close();
+  else showEmojis(false);
+});
