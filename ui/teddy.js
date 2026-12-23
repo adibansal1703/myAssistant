@@ -319,7 +319,6 @@ function placeBubble() {
 function hush() {
   clearTimeout(hushTimer);
   bubble.classList.remove('open');
-  delete bubble.dataset.stay;
   setTimeout(feel, 200);
 }
 
@@ -328,30 +327,19 @@ function talk(letters) {
   hurry();
 }
 
-teddy.on('say', ({ text, wave, id, choices = [] }) => {
-  const now = performance.now();
+teddy.on('say', ({ text, wave }) => {
   $('words').textContent = text;
-  $('choices').replaceChildren(...choices.map(([label, action]) => {
-    const button = document.createElement('button');
-    button.textContent = label;
-    button.addEventListener('click', () => { hush(); teddy.send('choice', { id, action }); });
-    return button;
-  }));
   placeBubble();
   bubble.classList.add('open');
   clearTimeout(hushTimer);
-  if (choices.length) bubble.dataset.stay = 'yes';                       // a reminder waits for an answer
-  else {
-    delete bubble.dataset.stay;
-    hushTimer = setTimeout(hush, Math.max(4500, 2000 + text.length * 65));
-  }
+  hushTimer = setTimeout(hush, Math.max(4500, 2000 + text.length * 65));
   talk(text.length);
-  if (wave) until.wave = now + 2600;
+  if (wave) until.wave = performance.now() + 2600;
   hurry();
   feel();
 });
 
-bubble.addEventListener('click', () => { if (!bubble.dataset.stay) hush(); });
+bubble.addEventListener('click', hush);
 
 /* ---------- Orders from main.js ---------- */
 

@@ -5,7 +5,7 @@
 
 const { contextBridge, ipcRenderer } = require('electron');
 
-const TO_MAIN = ['ready', 'touching', 'grab', 'drag', 'drop', 'poke', 'petted', 'menu', 'choice', 'reminder', 'chat'];
+const TO_MAIN = ['ready', 'touching', 'grab', 'drag', 'drop', 'poke', 'petted', 'menu', 'chat'];
 const TO_TEDDY = ['say', 'hush', 'asleep', 'layout', 'cursor', 'talk', 'reply'];
 
 contextBridge.exposeInMainWorld('teddy', {

@@ -15,16 +15,6 @@ Aditi
 Hi {name}! I'm Teddy. Right-click me to see what I can do.
 
 
-# ----- Reminders -----
-# {what} becomes your reminder, and {when} becomes its time.
-
-[reminder set]
-Okay! I'll remind you {when}.
-
-[reminder]
-You asked me to remind you: {what}
-
-
 # ----- When you sign in, or come back after a few hours -----
 
 [morning]
@@ -168,6 +158,6 @@ Ooh, is it for me?
 
 
 # ----- When to stay quiet -----
-# In these windows he doesn't start talking by himself. Reminders you set still come through.
+# In these windows he doesn't start talking by himself.
 
 [quiet when: zoom meeting, google meet, meet -, microsoft teams, webex, slide show]

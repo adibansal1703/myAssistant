@@ -1,12 +1,48 @@
-/* The chat window. It borrows its colors, box and buttons from reminder.css. */
+:root {
+  --paper: #FFFBF4;
+  --ink: #43291C;
+  --line: #E2C49C;
+  --teal: #267F7A;
+  --cream: #F6E9D5;
+}
+
+* { box-sizing: border-box; }
 
 html, body { height: 100%; }
-form { height: 100%; grid-template-rows: auto 1fr auto auto; }
+body {
+  margin: 0;
+  padding: 10px;
+  overflow: hidden;
+  background: transparent;
+  font: 600 13.5px/1.4 "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  color: var(--ink);
+  user-select: none;
+}
+
+form {
+  display: grid;
+  grid-template-rows: auto 1fr auto auto;
+  gap: 8px;
+  height: 100%;
+  padding: 14px 16px 16px;
+  background: var(--paper);
+  border: 1.5px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 4px 9px rgb(43 26 16 / .24);
+}
 
 header { display: flex; justify-content: space-between; align-items: center; font-size: 15px; -webkit-app-region: drag; }
-#close { padding: 2px 9px 3px; -webkit-app-region: no-drag; }
 
-#log { scrollbar-width: thin; scrollbar-color: var(--line) transparent; display: flex; flex-direction: column; gap: 7px; overflow-y: auto; padding-right: 4px; user-select: text; }
+#log {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  user-select: text;
+}
 #log p {
   max-width: 86%;
   margin: 0;
@@ -16,11 +52,38 @@ header { display: flex; justify-content: space-between; align-items: center; fon
   white-space: pre-wrap;
   border-radius: 14px;
 }
-#log .teddy { align-self: flex-start; background: #F6E9D5; border-bottom-left-radius: 4px; }
+#log .teddy { align-self: flex-start; background: var(--cream); border-bottom-left-radius: 4px; }
 #log .me { align-self: flex-end; color: #fff; background: var(--teal); border-bottom-right-radius: 4px; }
 #log .trouble { align-self: flex-start; background: #FBE3E0; }
 
 .row { display: flex; gap: 8px; }
-.row input { flex: 1; min-width: 0; }
+input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  font: inherit;
+  font-weight: 500;
+  color: inherit;
+  background: #fff;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+}
+::placeholder { color: #8B7362; }
+
+button {
+  padding: 7px 14px 8px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--cream);
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+button[type="submit"] { color: #fff; background: var(--teal); }
+button:hover { filter: brightness(.95); }
 button:disabled { opacity: .5; cursor: default; }
+#close { padding: 2px 9px 3px; -webkit-app-region: no-drag; }
+
+:is(input, button):focus-visible { outline: 2.5px solid var(--teal); outline-offset: 2px; }
+
 small { font-size: 11px; font-weight: 500; color: #7A6252; }

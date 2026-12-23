@@ -3,7 +3,6 @@
   --paper: #FFFBF4;
   --ink: #43291C;
   --line: #E2C49C;
-  --teal: #267F7A;
 }
 
 * { box-sizing: border-box; }
@@ -79,25 +78,6 @@ html, body {
   overflow-wrap: anywhere;
   text-wrap: pretty;
 }
-
-#choices { display: flex; gap: 6px; margin-top: 8px; }
-#choices:empty { display: none; }
-
-#choices button {
-  flex: 1 1 auto;
-  padding: 5px 10px 6px;
-  font: inherit;
-  font-size: 12.5px;
-  white-space: nowrap;
-  color: var(--teal);
-  background: #E3F2F0;
-  border: 0;
-  border-radius: 9px;
-  cursor: pointer;
-}
-
-#choices button:first-child { color: #fff; background: var(--teal); }
-#choices button:hover { filter: brightness(.94); }
 
 @media (prefers-reduced-motion: reduce) {
   #bubble, #bubble.open { transition: none; transform: none; }

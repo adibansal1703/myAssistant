@@ -1,11 +1,11 @@
 'use strict';
 
-// Teddy's brain: the window he lives in, and when he talks, naps and reminds.
+// Teddy's brain: the window he lives in, and when he talks, chats and naps.
 //
 // Private by design:
 //  - His windows can't use the internet: web requests are blocked below.
 //  - The one exception is the chat, which you open yourself. What you type there goes to Claude (see claude.js).
-//  - Settings and reminders are saved in %APPDATA%\Teddy, which OneDrive doesn't copy.
+//  - Settings are saved in %APPDATA%\Teddy, which OneDrive doesn't copy.
 //  - Window titles are only compared with the words in lines.txt. They are never saved.
 
 const { app, BaseWindow, BrowserWindow, Menu, Tray, desktopCapturer, globalShortcut, ipcMain,
@@ -51,7 +51,6 @@ const DEFAULTS = {
   hideWhenSharing: true,
   napAfterMinutes: 4,
   breakAfterMinutes: 60,
-  reminders: [],              // { id, text, at }
 };
 let settings;
 let firstRun = false;
@@ -62,7 +61,7 @@ function loadSettings() {
     settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) };
   } catch (error) {
     firstRun = error.code === 'ENOENT';
-    settings = { ...DEFAULTS, reminders: [] };
+    settings = { ...DEFAULTS };
   }
 }
 
@@ -115,7 +114,7 @@ function withName(line) {
 
 /* ---------- His window ---------- */
 
-let win, panel, chat, tray;
+let win, chat, tray;
 let nap = { on: false, chosen: false };      // chosen: you told him to nap, so he waits for you to wake him
 let hidden = false;
 let menuOpen = false;
@@ -239,7 +238,6 @@ ipcMain.on('drop', from(moved => {
 
 const GAP = 4 * MINUTE;            // the least time between things he says without being asked
 let lastSpoke = 0;
-let reminding = null;              // the reminder waiting for an answer
 const lastTime = new Map();
 
 // Say a line from lines.txt.
@@ -247,20 +245,20 @@ const lastTime = new Map();
 // every: the least time before the same section may come up again.
 function say(section, { asked = false, wave = false, every = 0 } = {}) {
   const now = Date.now();
-  if (hidden || nap.on || reminding) return false;
+  if (hidden || nap.on) return false;
   if (!asked && now - lastSpoke < GAP) return false;
   if (now - (lastTime.get(section) ?? 0) < every) return false;
   const text = lineFrom(section);
   if (!text) return false;
   lastTime.set(section, now);
-  speak(text, { wave });
+  speak(text, wave);
   return true;
 }
 
-function speak(text, extra = {}) {
+function speak(text, wave) {
   lastSpoke = Date.now();
   if (!menuOpen) win.moveTop();
-  send('say', { text, ...extra });
+  send('say', { text, wave });
 }
 
 function greet() {
@@ -275,64 +273,6 @@ ipcMain.on('poke', from(() => {
 }));
 ipcMain.on('petted', from(() => say('petted', { asked: true, every: 25 * SECOND })));
 
-/* ---------- Reminders ---------- */
-
-const clockTime = at => new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-const isToday = at => new Date(at).toDateString() === new Date().toDateString();
-const niceTime = at => `${isToday(at) ? '' : 'tomorrow '}at ${clockTime(at)}`;
-
-function checkReminders(now) {
-  if (reminding || now - lastSpoke < 5 * SECOND) return;
-  const due = settings.reminders.find(r => r.at <= now);
-  if (!due) return;
-  if (hidden) setHidden(false);
-  if (nap.on) setNap(false);
-  reminding = due.id;
-  speak(lineFrom('reminder')?.replace('{what}', () => due.text) ?? due.text, { wave: true, id: due.id, choices: [['Done', 'done'], ['In 10 min', 'later']] });
-}
-
-ipcMain.on('choice', from(({ id, action }) => {
-  const reminder = settings.reminders.find(r => r.id === id);
-  if (reminder && action === 'later') reminder.at = Date.now() + 10 * MINUTE;
-  else settings.reminders = settings.reminders.filter(r => r.id !== id);
-  reminding = null;
-  saveSettings();
-}));
-
-// A small window next to him that you can type in.
-function openWindow(page, title, box) {
-  const { workArea } = screenUnderHim();
-  const opened = new BrowserWindow({ ...FLOATING, ...box, title, icon: ICON, webPreferences: PAGE,
-    x: Math.round(clamp(box.x, workArea.x, workArea.x + workArea.width - box.width)),
-    y: Math.round(clamp(box.y, workArea.y, workArea.y + workArea.height - box.height)) });
-  opened.setAlwaysOnTop(true, 'screen-saver');
-  opened.setContentProtection(settings.hideWhenSharing);
-  opened.webContents.on('will-navigate', event => event.preventDefault());
-  opened.once('ready-to-show', () => opened.show());
-  opened.loadFile(path.join(__dirname, 'ui', page));
-  return opened;
-}
-
-function openReminderForm() {
-  if (panel) return panel.focus();
-  const size = { width: 312, height: 264 };
-  const x = settings.x - size.width / 2, y = settings.y - HEIGHT - size.height;
-  panel = openWindow('reminder.html', 'Remind me', { ...size, x, y });
-  panel.on('closed', () => { panel = null; });
-}
-
-ipcMain.on('reminder', (event, { text, at } = {}) => {
-  if (event.sender !== panel?.webContents) return;
-  if (typeof text !== 'string' || !text.trim() || !Number.isFinite(at)) return;
-  panel.close();
-  settings.reminders.push({ id: `${Date.now()}`, text: text.trim().slice(0, 90), at });
-  settings.reminders.sort((a, b) => a.at - b.at);
-  saveSettings();
-  if (nap.on) setNap(false);
-  const answer = lineFrom('reminder set')?.replace('{when}', niceTime(at));
-  if (answer && !reminding) speak(answer);
-});
-
 /* ---------- Chatting with Claude ---------- */
 
 function openChat() {
@@ -341,9 +281,16 @@ function openChat() {
   if (nap.on) setNap(false);
   const size = { width: 330, height: 420 };
   const beside = HEIGHT * SHAPE / 2 + 12;
-  const fitsLeft = settings.x - beside - size.width >= screenUnderHim().workArea.x;
-  const window = openWindow('chat.html', 'Chat with Teddy', { ...size,
-    x: fitsLeft ? settings.x - beside - size.width : settings.x + beside, y: settings.y - size.height });
+  const { workArea } = screenUnderHim();
+  const left = settings.x - beside - size.width;      // on his left, or on his right when there is no room
+  const window = new BrowserWindow({ ...FLOATING, ...size, title: 'Chat with Teddy', icon: ICON, webPreferences: PAGE,
+    x: Math.round(left >= workArea.x ? left : settings.x + beside),
+    y: Math.round(clamp(settings.y - size.height, workArea.y, workArea.y + workArea.height - size.height)) });
+  window.setAlwaysOnTop(true, 'screen-saver');
+  window.setContentProtection(settings.hideWhenSharing);
+  window.webContents.on('will-navigate', event => event.preventDefault());
+  window.once('ready-to-show', () => window.show());
+  window.loadFile(path.join(__dirname, 'ui', 'chat.html'));
   const show = (text, trouble) => {
     if (!window.isDestroyed()) window.webContents.send('reply', { text, trouble });
     if (!trouble) send('talk', text.length);
@@ -374,7 +321,7 @@ let lookWait = 0;
 async function frontWindowTitle() {
   // Asks Windows for the list of open windows, front one first. A size of 0 means no pictures are taken.
   const windows = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } });
-  const mine = [win, panel, chat?.window].filter(Boolean).map(w => w.getMediaSourceId());
+  const mine = [win, chat?.window].filter(Boolean).map(w => w.getMediaSourceId());
   return windows.find(w => !mine.includes(w.id))?.name.toLowerCase() ?? '';
 }
 
@@ -383,7 +330,7 @@ async function frontWindowTitle() {
 // talk, and less often while nothing changes, because looking costs battery.
 async function speakUp() {
   const now = Date.now();
-  if (hidden || nap.on || reminding || chat || now - lastSpoke < GAP || now < nextLook) return;
+  if (hidden || nap.on || chat || now - lastSpoke < GAP || now < nextLook) return;
 
   if (settings.reactToApps) {
     const title = await frontWindowTitle();
@@ -406,7 +353,7 @@ async function speakUp() {
   }
 }
 
-/* ---------- Once a second: naps, greetings, reminders ---------- */
+/* ---------- Once a second: naps and greetings ---------- */
 
 let lastTick = Date.now();
 let leftAt = null;
@@ -423,7 +370,7 @@ function tick() {
   if (away) leftAt ??= now - idle;
   workingFor = laptopSlept || idle > 5 * MINUTE ? 0 : workingFor + passed;
 
-  if (away && !nap.on && !reminding) setNap(true);
+  if (away && !nap.on) setNap(true);
   if (!away && leftAt) {
     const gone = now - leftAt;
     leftAt = null;
@@ -431,8 +378,6 @@ function tick() {
     if (gone > 3 * HOUR) greet();
     else if (gone > 15 * MINUTE) say('back', { asked: true, wave: true });
   }
-
-  checkReminders(now);
 }
 
 /* ---------- The right-click menu ---------- */
@@ -447,14 +392,8 @@ function buildMenu() {
     label, type: 'checkbox', checked: settings[key],
     click: item => { settings[key] = item.checked; saveSettings(); after(); },
   });
-  const waiting = settings.reminders.map(r => ({
-    label: `${r.text}  (${niceTime(r.at)})`,
-    submenu: [{ label: 'Cancel this reminder', click: () => cancelReminder(r.id) }],
-  }));
   return Menu.buildFromTemplate([
     { label: 'Chat with me…', click: openChat },
-    { label: 'Remind me…', click: openReminderForm },
-    ...(waiting.length ? [{ label: 'My reminders', submenu: waiting }] : []),
     { type: 'separator' },
     nap.on ? { label: 'Wake up', click: () => setNap(false) } : { label: 'Take a nap', click: () => setNap(true, true) },
     { type: 'separator' },
@@ -466,12 +405,6 @@ function buildMenu() {
     { label: hidden ? 'Show him' : 'Hide him', ...(hotkeyWorks && { accelerator: HOTKEY, registerAccelerator: false }), click: () => setHidden(!hidden) },
     { label: 'Quit', click: () => app.quit() },
   ]);
-}
-
-function cancelReminder(id) {
-  settings.reminders = settings.reminders.filter(r => r.id !== id);
-  if (reminding === id) { reminding = null; send('hush'); }
-  saveSettings();
 }
 
 // His own window never takes the keyboard away from the app you're typing in. But a menu needs a window
@@ -498,7 +431,6 @@ function start() {
   ipcMain.on('ready', () => {
     setHidden(hidden);
     send('asleep', nap.on);
-    reminding = null;            // if his page had to restart, a waiting reminder is shown again
     if (started) return;
     started = true;
     followCursor();
