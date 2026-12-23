@@ -376,11 +376,6 @@ function tick() {
 
 /* ---------- The right-click menu ---------- */
 
-const autoStart = { name: 'Teddy', path: process.execPath, args: [__dirname] };      // Electron adds the quotes itself
-// Reads the real state, so it's also right after you switch him off in Task Manager.
-const startsWithWindows = () => app.getLoginItemSettings(autoStart).launchItems.some(item => item.name === 'Teddy' && item.enabled);
-const setStartsWithWindows = on => app.setLoginItemSettings({ ...autoStart, openAtLogin: on });
-
 function buildMenu() {
   const toggle = (label, key, after = () => {}) => ({
     label, type: 'checkbox', checked: settings[key],
@@ -391,7 +386,6 @@ function buildMenu() {
     { type: 'separator' },
     toggle('Comment on the app I\'m using', 'reactToApps'),
     toggle('Invisible in screen sharing and screenshots', 'hideWhenSharing', () => win.setContentProtection(settings.hideWhenSharing)),
-    { label: 'Start when I sign in to Windows', type: 'checkbox', checked: startsWithWindows(), click: item => setStartsWithWindows(item.checked) },
     { type: 'separator' },
     { label: hidden ? 'Show him' : 'Hide him', ...(hotkeyWorks && { accelerator: HOTKEY, registerAccelerator: false }), click: () => setHidden(!hidden) },
     { label: 'Quit', click: () => app.quit() },
@@ -411,12 +405,20 @@ ipcMain.on('menu', from(openMenu));
 
 /* ---------- Start ---------- */
 
+// He always starts when you sign in. If you switch him off in Windows' own list of startup apps, he respects that.
+function startWithWindows() {
+  const me = { name: 'Teddy', path: process.execPath, args: [__dirname] };      // Electron adds the quotes itself
+  const listed = app.getLoginItemSettings(me).launchItems.some(item => item.name === me.name);
+  if (!listed) app.setLoginItemSettings({ ...me, openAtLogin: true });
+}
+
 function start() {
   Menu.setApplicationMenu(null);
   session.defaultSession.webRequest.onBeforeRequest((request, answer) => answer({ cancel: !request.url.startsWith('file:') }));
   session.defaultSession.setPermissionRequestHandler((_page, _permission, answer) => answer(false));
 
   loadSettings();
+  startWithWindows();
   createTeddy();
   let started = false;
   ipcMain.on('ready', () => {
@@ -429,7 +431,6 @@ function start() {
     setInterval(() => speakUp().catch(logError), 5 * SECOND);
     setTimeout(() => {
       if (!firstRun) return greet();
-      setStartsWithWindows(true);
       saveSettings();
       say('first hello', { asked: true, wave: true });
     }, 900);

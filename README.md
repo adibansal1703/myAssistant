@@ -19,7 +19,7 @@ npm start
 The first start takes a minute, because it downloads Electron, the toolkit he is built with.
 
 Then open `lines.txt` and put your own name under `[my name]`, so he greets you and not me.
-The first time he runs, he sets himself to start when you sign in to Windows. You can turn that off in his menu.
+From then on, he starts by himself whenever you sign in to Windows.
 
 ## Being with him
 
@@ -71,8 +71,9 @@ Only the chat uses the internet. His settings are in `%APPDATA%\Teddy\settings.j
 
 ## Remove him
 
-1. In his menu, untick "Start when I sign in to Windows", then choose Quit.
-2. Delete this folder, and the folder `%APPDATA%\Teddy`.
+1. Right-click him and choose Quit.
+2. In Windows Settings, open Apps > Startup and switch off Electron or Teddy, so Windows stops looking for him.
+3. Delete this folder, and the folder `%APPDATA%\Teddy`.
 
 ## The files
 
