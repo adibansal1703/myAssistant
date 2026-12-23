@@ -8,7 +8,7 @@
 //  - Window titles are only compared with the words in lines.txt. They are never saved.
 
 const { app, BaseWindow, BrowserWindow, Menu, Tray, desktopCapturer, globalShortcut, ipcMain,
-  powerMonitor, screen, session, shell } = require('electron');
+  powerMonitor, screen, session } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -21,7 +21,7 @@ const LINES_FILE = path.join(__dirname, 'lines.txt');
 const ICON = path.join(__dirname, 'assets', 'teddy.ico');
 
 // A multiple of 4, so it stays whole pixels when Windows scales the screen to 125% or 150%.
-const HEIGHT = 88;                                       // his height
+const HEIGHT = 100;                                      // his height
 const SHAPE = .96;                                       // his width compared with his height
 const WINDOW_WIDTH = 272;                                // room for the speech bubble
 const BUBBLE_ROOM = 176;
@@ -61,7 +61,6 @@ function loadSettings() {
     firstRun = error.code === 'ENOENT';
     settings = { ...DEFAULTS, reminders: [] };
   }
-  delete settings.size;      // from an older version, when his size could be changed
 }
 
 function saveSettings() {
@@ -413,12 +412,10 @@ function buildMenu() {
     submenu: [{ label: 'Cancel this reminder', click: () => cancelReminder(r.id) }],
   }));
   return Menu.buildFromTemplate([
-    { label: 'Say something', click: () => { setNap(false); say('chatter', { asked: true }); } },
     { label: 'Remind me…', click: openReminderForm },
     ...(waiting.length ? [{ label: 'My reminders', submenu: waiting }] : []),
     { type: 'separator' },
     nap.on ? { label: 'Wake up', click: () => setNap(false) } : { label: 'Take a nap', click: () => setNap(true, true) },
-    { label: 'Change what he says…', click: () => shell.openPath(LINES_FILE) },
     { type: 'separator' },
     toggle('Comment on the app I\'m using', 'reactToApps'),
     toggle('Remind me to take breaks', 'breakReminders', () => { workingFor = 0; }),

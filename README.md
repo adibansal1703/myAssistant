@@ -21,7 +21,7 @@ To stop him, right-click him and choose Quit. To start him again, double-click *
 
 ## Change what he says
 
-Open `lines.txt`, or choose "Change what he says" in his menu. One line is one thing he can say.
+Open `lines.txt`. One line is one thing he can say.
 Your name is at the top. You can also teach him new apps and websites there.
 
 ## What he can see
@@ -46,9 +46,6 @@ He never connects to the internet. His settings and your reminders are in `%APPD
 
 ## The files
 
-- `plush-bear-look/` and `cat-look/`: the brown bear with glasses, and the grey cat. To bring one back, quit Teddy
-  and copy what's in its folder over this one.
-- `old-look/` and `old-look-2/`: his two earlier looks, in case you want one back. Safe to delete.
 - `lines.txt`: everything he says
 - `main.js`: his brain (when he talks, naps and reminds)
 - `ui/`: his body (the drawing, how he moves, the speech bubble and the reminder form)

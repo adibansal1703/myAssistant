@@ -1,5 +1,5 @@
 :root {
-  --bear: 88px;           /* Teddy's height; main.js sends the real value */
+  --bear: 100px;           /* Teddy's height; main.js sends the real value */
   --paper: #FFFBF4;
   --ink: #43291C;
   --line: #E2C49C;

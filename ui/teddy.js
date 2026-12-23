@@ -43,17 +43,16 @@ const part = {
   blush: new Spring(.75, 60, 13, .05),
   hop: new Spring(0, 300, 13),                 // little jumps
   shades: new Spring(0, 190, 17, .02),         // 1 when his sunglasses are pushed up on his forehead
-  awe: new Spring(0, 120, 14, .03),            // his eyes grow when the mouse comes close
 };
 const gaze = { x: new Spring(0, 170, 22), y: new Spring(0, 170, 22) };
 const springs = [...Object.values(part), ...Object.values(gaze)];
 
-const until = { blink: 0, wave: 0, talk: 0, happy: 0, grin: 0, stretch: 0 };
+const until = { wave: 0, talk: 0, happy: 0, grin: 0, stretch: 0 };
 let asleep = false;
 let asleepSince = 0;
 let held = false;
 let glance = 0;
-let next = { blink: 1500, glance: 3000, z: 0, heart: 0 };
+let next = { glance: 3000, z: 0, heart: 0 };
 let cursorMovedAt = 0;
 let draggedAt = 0;
 let petSide = 1;
@@ -64,10 +63,6 @@ let curious = 0;         // how far he tips his head towards it
 function act(now) {
   const waving = now < until.wave, happy = now < until.happy, stretching = now < until.stretch;
 
-  if (now > next.blink) {
-    until.blink = now + 170;
-    next.blink = now + (Math.random() < .18 ? 330 : between(2600, 6200));
-  }
   if (now > next.glance) {
     next.glance = now + between(4000, 9000);
     glance = calm.matches ? 0 : between(-5, 5);
@@ -88,7 +83,6 @@ function act(now) {
   part.lift.target = held ? 1 : 0;
   part.shades.target = held || happy || now < until.grin ? 1 : 0;
   part.blush.target = happy || now < until.grin ? 1 : .75;
-  part.awe.target = near && !happy ? 1 : 0;
 
   if (asleep && !held && now > next.z) {
     next.z = now + 1500;
@@ -129,22 +123,16 @@ function draw(now) {
   move('earR', `rotate(${p.earR} 172 62)`);
   move('glasses', `translate(0 ${-47 * p.shades}) rotate(${-4 * (1 - p.shades)} 120 98)`);
   move('glint', `translate(${gaze.x.x * 1.6} ${gaze.y.x})`);      // the reflection follows the mouse
-  move('brows', `translate(0 ${-6 * p.lift})`);
   set('blush', 'opacity', clamp(p.blush, 0, 1).toFixed(2));
   set('shade', 'opacity', clamp(1 - .75 * p.lift - hop / 40, 0, 1).toFixed(2));
   set('palmL', 'opacity', clamp((Math.abs(p.armL) - 70) / 40, 0, 1).toFixed(2));
   set('palmR', 'opacity', clamp((Math.abs(p.armR) - 70) / 40, 0, 1).toFixed(2));
 
   const happy = now < Math.max(until.happy, until.grin) && !held;
-  const lid = now < until.blink ? Math.abs((until.blink - now) / 85 - 1) * .92 + .08 : 1;
-  show('eyesAsleep', asleep && !held);
-  show('eyesHappy', happy && !asleep);
-  show('eyesOpen', held || !(asleep || happy));
+  show('eyesHappy', happy);
+  show('eyesOpen', !happy);
   const wide = 1 + .14 * p.lift;
-  move('eyesOpen', `translate(${gaze.x.x} ${gaze.y.x}) translate(120 106) scale(1 ${lid * wide}) translate(-120 -106)`);
-  const big = 1 + .13 * p.awe;
-  move('eyeL', `translate(81 106) scale(${big}) translate(-81 -106)`);
-  move('eyeR', `translate(159 106) scale(${big}) translate(-159 -106)`);
+  move('eyesOpen', `translate(${gaze.x.x} ${gaze.y.x}) translate(120 106) scale(1 ${wide}) translate(-120 -106)`);
 
   const talking = now < until.talk;
   show('mouthOpen', talking || held);
@@ -179,7 +167,7 @@ function frame(now) {
   const { armL, armR, height, sway, lift, hop, shades } = part;
   const big = held || now < Math.max(until.wave, until.talk, until.stretch) || [...floats].some(f => f.kind === 'heart')
     || [armL, armR, height, sway, lift, hop, shades].some(s => !s.still);
-  const small = now < Math.max(until.blink, until.happy, until.grin) || Object.values(part).some(s => !s.still);
+  const small = now < Math.max(until.happy, until.grin) || Object.values(part).some(s => !s.still);
   const looking = !gaze.x.still || !gaze.y.still;
   resting = asleep && !big && !small && now - asleepSince > 180_000;
   // 18 ms plus the wait for the screen is about 40 frames a second: smooth, at a third of the work of 120.
@@ -363,7 +351,6 @@ bubble.addEventListener('click', () => { if (!bubble.dataset.stay) hush(); });
 /* ---------- Orders from main.js ---------- */
 
 teddy.on('hush', hush);
-teddy.on('wave', () => { until.wave = performance.now() + 2600; hurry(); });
 
 teddy.on('asleep', on => {
   if (asleep && !on) until.stretch = performance.now() + 900;
