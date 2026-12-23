@@ -277,7 +277,7 @@ function openChat() {
   if (chat) return chat.window.focus();
   if (hidden) setHidden(false);
   if (napping) setNap(false);
-  const size = { width: 330, height: 420 };
+  const size = { width: 264, height: 290 };
   const beside = HEIGHT * SHAPE / 2 + 12;
   const { workArea } = screenUnderHim();
   const left = settings.x - beside - size.width;      // on his left, or on his right when there is no room

@@ -14,7 +14,7 @@ body {
   padding: 10px;
   overflow: hidden;
   background: transparent;
-  font: 600 13.5px/1.4 "Segoe UI Variable Text", "Segoe UI", sans-serif;
+  font: 600 12.5px/1.35 "Segoe UI Variable Text", "Segoe UI", sans-serif;
   color: var(--ink);
   user-select: none;
 }
@@ -22,21 +22,21 @@ body {
 form {
   display: grid;
   grid-template-rows: auto 1fr auto auto;
-  gap: 8px;
+  gap: 6px;
   height: 100%;
-  padding: 14px 16px 16px;
+  padding: 8px 10px 9px;
   background: var(--paper);
   border: 1.5px solid var(--line);
-  border-radius: 18px;
+  border-radius: 15px;
   box-shadow: 0 4px 9px rgb(43 26 16 / .24);
 }
 
-header { display: flex; justify-content: space-between; align-items: center; font-size: 15px; -webkit-app-region: drag; }
+header { display: flex; justify-content: space-between; align-items: center; font-size: 13px; -webkit-app-region: drag; }
 
 #log {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
   overflow-y: auto;
   padding-right: 4px;
   scrollbar-width: thin;
@@ -44,23 +44,23 @@ header { display: flex; justify-content: space-between; align-items: center; fon
   user-select: text;
 }
 #log p {
-  max-width: 86%;
+  max-width: 90%;
   margin: 0;
-  padding: 7px 11px 8px;
+  padding: 5px 9px 6px;
   font-weight: 500;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  border-radius: 14px;
+  border-radius: 12px;
 }
 #log .teddy { align-self: flex-start; background: var(--cream); border-bottom-left-radius: 4px; }
 #log .me { align-self: flex-end; color: #fff; background: var(--teal); border-bottom-right-radius: 4px; }
 #log .trouble { align-self: flex-start; background: #FBE3E0; }
 
-.row { display: flex; gap: 8px; }
+.row { display: flex; gap: 6px; }
 input {
   flex: 1;
   min-width: 0;
-  padding: 7px 10px;
+  padding: 5px 9px;
   font: inherit;
   font-weight: 500;
   color: inherit;
@@ -71,7 +71,7 @@ input {
 ::placeholder { color: #8B7362; }
 
 button {
-  padding: 7px 14px 8px;
+  padding: 5px 11px 6px;
   font: inherit;
   color: var(--ink);
   background: var(--cream);
@@ -82,8 +82,8 @@ button {
 button[type="submit"] { color: #fff; background: var(--teal); }
 button:hover { filter: brightness(.95); }
 button:disabled { opacity: .5; cursor: default; }
-#close { padding: 2px 9px 3px; -webkit-app-region: no-drag; }
+#close { padding: 1px 7px 2px; -webkit-app-region: no-drag; }
 
 :is(input, button):focus-visible { outline: 2.5px solid var(--teal); outline-offset: 2px; }
 
-small { font-size: 11px; font-weight: 500; color: #7A6252; }
+small { font-size: 10px; font-weight: 500; color: #7A6252; }
