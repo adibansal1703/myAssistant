@@ -47,10 +47,8 @@ const DEFAULTS = {
   x: null, y: null,           // where his feet are
   onTaskbar: true,            // he keeps sitting on the taskbar if it moves
   reactToApps: true,
-  breakReminders: true,
   hideWhenSharing: true,
   napAfterMinutes: 4,
-  breakAfterMinutes: 60,
 };
 let settings;
 let firstRun = false;
@@ -115,7 +113,7 @@ function withName(line) {
 /* ---------- His window ---------- */
 
 let win, chat, tray;
-let nap = { on: false, chosen: false };      // chosen: you told him to nap, so he waits for you to wake him
+let napping = false;
 let hidden = false;
 let menuOpen = false;
 let grabbed = null;
@@ -180,8 +178,8 @@ function setHidden(value) {
   place();
 }
 
-function setNap(on, chosen = false) {
-  nap = { on, chosen };
+function setNap(on) {
+  napping = on;
   if (on) send('hush');
   send('asleep', on);
 }
@@ -199,7 +197,7 @@ function followCursor() {
     const near = x > -60 && y > -60 && x < box.width + 60 && y < box.height + 60;
     if (point.x !== lastCursor?.x || point.y !== lastCursor?.y) {
       lastCursor = point;
-      if (near || !nap.on) send('cursor', { x, y });
+      if (near || !napping) send('cursor', { x, y });
     }
     if (near) wait = 45;      // look more often when the mouse is close enough to touch him
   }
@@ -230,7 +228,7 @@ ipcMain.on('drop', from(moved => {
   settings.onTaskbar = Math.abs(settings.y - workArea.y - workArea.height) < 14;
   place();
   saveSettings();
-  if (nap.on) setNap(false);
+  if (napping) setNap(false);
   say('moved', { asked: true, every: 2 * MINUTE });
 }));
 
@@ -245,7 +243,7 @@ const lastTime = new Map();
 // every: the least time before the same section may come up again.
 function say(section, { asked = false, wave = false, every = 0 } = {}) {
   const now = Date.now();
-  if (hidden || nap.on) return false;
+  if (hidden || napping) return false;
   if (!asked && now - lastSpoke < GAP) return false;
   if (now - (lastTime.get(section) ?? 0) < every) return false;
   const text = lineFrom(section);
@@ -268,7 +266,7 @@ function greet() {
 }
 
 ipcMain.on('poke', from(() => {
-  if (nap.on) return setNap(false);
+  if (napping) return setNap(false);
   say('clicked', { asked: true });
 }));
 ipcMain.on('petted', from(() => say('petted', { asked: true, every: 25 * SECOND })));
@@ -278,7 +276,7 @@ ipcMain.on('petted', from(() => say('petted', { asked: true, every: 25 * SECOND 
 function openChat() {
   if (chat) return chat.window.focus();
   if (hidden) setHidden(false);
-  if (nap.on) setNap(false);
+  if (napping) setNap(false);
   const size = { width: 330, height: 420 };
   const beside = HEIGHT * SHAPE / 2 + 12;
   const { workArea } = screenUnderHim();
@@ -312,7 +310,6 @@ ipcMain.on('chat', (event, text) => {
 
 /* ---------- Speaking up by himself ---------- */
 
-let workingFor = 0;                          // time since your last break
 let nextChat = Date.now() + 20 * MINUTE;
 let front = { title: '', section: null, since: 0 };
 let nextLook = 0;
@@ -330,7 +327,7 @@ async function frontWindowTitle() {
 // talk, and less often while nothing changes, because looking costs battery.
 async function speakUp() {
   const now = Date.now();
-  if (hidden || nap.on || chat || now - lastSpoke < GAP || now < nextLook) return;
+  if (hidden || napping || chat || now - lastSpoke < GAP || now < nextLook) return;
 
   if (settings.reactToApps) {
     const title = await frontWindowTitle();
@@ -342,9 +339,7 @@ async function speakUp() {
     if (quiet.some(word => title.includes(word))) return;
   }
 
-  if (settings.breakReminders && workingFor >= settings.breakAfterMinutes * MINUTE && say('break')) {
-    workingFor = 0;
-  } else if (settings.reactToApps && front.section && now - front.since >= 5 * SECOND) {
+  if (settings.reactToApps && front.section && now - front.since >= 5 * SECOND) {
     say(front.section, { every: 45 * MINUTE });      // the wait means flicking through tabs doesn't set him off
   }
   if (now > nextChat) {
@@ -368,13 +363,12 @@ function tick() {
 
   if (laptopSlept) leftAt ??= now - passed;
   if (away) leftAt ??= now - idle;
-  workingFor = laptopSlept || idle > 5 * MINUTE ? 0 : workingFor + passed;
 
-  if (away && !nap.on) setNap(true);
+  if (away && !napping) setNap(true);
   if (!away && leftAt) {
     const gone = now - leftAt;
     leftAt = null;
-    if (nap.on && !nap.chosen) setNap(false);
+    if (napping) setNap(false);
     if (gone > 3 * HOUR) greet();
     else if (gone > 15 * MINUTE) say('back', { asked: true, wave: true });
   }
@@ -395,10 +389,7 @@ function buildMenu() {
   return Menu.buildFromTemplate([
     { label: 'Chat with me…', click: openChat },
     { type: 'separator' },
-    nap.on ? { label: 'Wake up', click: () => setNap(false) } : { label: 'Take a nap', click: () => setNap(true, true) },
-    { type: 'separator' },
     toggle('Comment on the app I\'m using', 'reactToApps'),
-    toggle('Remind me to take breaks', 'breakReminders', () => { workingFor = 0; }),
     toggle('Invisible in screen sharing and screenshots', 'hideWhenSharing', () => win.setContentProtection(settings.hideWhenSharing)),
     { label: 'Start when I sign in to Windows', type: 'checkbox', checked: startsWithWindows(), click: item => setStartsWithWindows(item.checked) },
     { type: 'separator' },
@@ -430,7 +421,7 @@ function start() {
   let started = false;
   ipcMain.on('ready', () => {
     setHidden(hidden);
-    send('asleep', nap.on);
+    send('asleep', napping);
     if (started) return;
     started = true;
     followCursor();

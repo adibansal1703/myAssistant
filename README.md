@@ -1,7 +1,7 @@
 # Teddy
 
 A small teddy bear who lives on your Windows desktop. He sits above your other windows, keeps you company,
-reminds you to take breaks, and chats with you through Claude if you like.
+and chats with you through Claude if you like.
 
 ![Teddy in four moods: cool, happy, picked up, and asleep](assets/teddy.png)
 
@@ -28,7 +28,7 @@ The first time he runs, he sets himself to start when you sign in to Windows. Yo
 | Click him | Hops, giggles and says something |
 | Stroke his head with the mouse | Pushes up his sunglasses, holds his cheeks and wiggles his feet |
 | Drag him | Moves. Drop him near the taskbar and he sits on it |
-| Right-click him | Shows his menu: chat, nap and settings |
+| Right-click him | Shows his menu: chat and settings |
 | Press Ctrl+Alt+T | Hides, or comes back |
 
 He naps when you're away for 4 minutes.

@@ -102,14 +102,6 @@ Save your work! I'll wait.
 Look at something far away for a bit. Your eyes will thank you.
 
 
-# ----- After an hour without a break -----
-
-[break]
-That's an hour, {name}. Stand up and stretch with me?
-Water break! I'll watch the screen.
-An hour already! Walk to the window and back?
-
-
 # ----- When you open certain apps or websites -----
 # He looks for these words in the title of the window you're using.
 # Add your own the same way: [when: word, another word]
