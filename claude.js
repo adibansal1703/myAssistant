@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+const MODEL = 'sonnet';       // the quickest one that is still witty
 const PATIENCE = 90_000;      // how long to wait for an answer
 
 // Claude Code is one program file, but npm hides it behind a small claude.cmd that points to it.
@@ -48,7 +49,7 @@ function startChat({ personality, folder, onReply, onTrouble }) {
     delete env.ANTHROPIC_AUTH_TOKEN;
 
     const child = claude = spawn(program, ['-p', '--verbose', '--input-format', 'stream-json', '--output-format', 'stream-json',
-      '--system-prompt', personality, '--effort', 'low',
+      '--system-prompt', personality, '--model', MODEL, '--effort', 'low',
       '--tools', '', '--strict-mcp-config', '--safe-mode', '--no-session-persistence'], { cwd: folder, env, windowsHide: true });
 
     let waiting = '';
