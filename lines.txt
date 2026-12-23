@@ -9,6 +9,22 @@
 Aditi
 
 
+# ----- The very first time he starts -----
+
+[first hello]
+Hi {name}! I'm Teddy. Right-click me to see what I can do.
+
+
+# ----- Reminders -----
+# {what} becomes your reminder, and {when} becomes its time.
+
+[reminder set]
+Okay! I'll remind you {when}.
+
+[reminder]
+You asked me to remind you: {what}
+
+
 # ----- When you sign in, or come back after a few hours -----
 
 [morning]

@@ -285,7 +285,7 @@ function checkReminders(now) {
   if (hidden) setHidden(false);
   if (nap.on) setNap(false);
   reminding = due.id;
-  speak(`You asked me to remind you: ${due.text}`, { wave: true, id: due.id, choices: [['Done', 'done'], ['In 10 min', 'later']] });
+  speak(lineFrom('reminder')?.replace('{what}', () => due.text) ?? due.text, { wave: true, id: due.id, choices: [['Done', 'done'], ['In 10 min', 'later']] });
 }
 
 ipcMain.on('choice', from(({ id, action }) => {
@@ -320,7 +320,8 @@ ipcMain.on('reminder', (event, { text, at } = {}) => {
   settings.reminders.sort((a, b) => a.at - b.at);
   saveSettings();
   if (nap.on) setNap(false);
-  if (!reminding) speak(`Okay! I'll remind you ${niceTime(at)}.`);
+  const answer = lineFrom('reminder set')?.replace('{when}', niceTime(at));
+  if (answer && !reminding) speak(answer);
 });
 
 /* ---------- Speaking up by himself ---------- */
@@ -467,7 +468,7 @@ function start() {
       if (!firstRun) return greet();
       setStartsWithWindows(true);
       saveSettings();
-      speak(withName('Hi {name}! I\'m Teddy. Right-click me to see what I can do.'), { wave: true });
+      say('first hello', { asked: true, wave: true });
     }, 900);
   });
 

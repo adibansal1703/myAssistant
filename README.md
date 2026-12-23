@@ -1,6 +1,25 @@
 # Teddy
 
-A small teddy bear who lives on your desktop. Everything he does stays on this computer.
+A small teddy bear who lives on your Windows desktop. He sits above your other windows, keeps you company,
+and reminds you to take breaks. Everything he does stays on your computer.
+
+![Teddy in four moods: cool, happy, picked up, and asleep](assets/teddy.png)
+
+## Get him
+
+You need Windows, [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org).
+
+```
+git clone https://github.com/adibansal1703/myAssistant.git
+cd myAssistant
+npm install
+npm start
+```
+
+The first start takes a minute, because it downloads Electron, the toolkit he is built with.
+
+Then open `lines.txt` and put your own name under `[my name]`, so he greets you and not me.
+The first time he runs, he sets himself to start when you sign in to Windows. You can turn that off in his menu.
 
 ## Being with him
 
@@ -16,13 +35,12 @@ He naps when you're away for 4 minutes. If he is hidden when a reminder is due, 
 
 ## Start and stop
 
-He starts when you sign in to Windows. You can turn that off in his right-click menu.
-To stop him, right-click him and choose Quit. To start him again, double-click **Teddy** in this folder.
+To stop him, right-click him and choose Quit. To start him again, run `npm start` in this folder.
 
 ## Change what he says
 
 Open `lines.txt`. One line is one thing he can say.
-Your name is at the top. You can also teach him new apps and websites there.
+The name he calls you is at the top. You can also teach him new apps and websites there.
 
 ## What he can see
 
@@ -47,6 +65,7 @@ He never connects to the internet. His settings and your reminders are in `%APPD
 ## The files
 
 - `lines.txt`: everything he says
+- `assets/`: his icon and the picture above
 - `main.js`: his brain (when he talks, naps and reminds)
 - `ui/`: his body (the drawing, how he moves, the speech bubble and the reminder form)
 - `preload.js`: the small bridge between the two
