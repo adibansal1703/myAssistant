@@ -3,7 +3,8 @@
 // Teddy's brain: the window he lives in, and when he talks, naps and reminds.
 //
 // Private by design:
-//  - Nothing here uses the internet, and web requests are blocked below.
+//  - His windows can't use the internet: web requests are blocked below.
+//  - The one exception is the chat, which you open yourself. What you type there goes to Claude (see claude.js).
 //  - Settings and reminders are saved in %APPDATA%\Teddy, which OneDrive doesn't copy.
 //  - Window titles are only compared with the words in lines.txt. They are never saved.
 
@@ -11,6 +12,7 @@ const { app, BaseWindow, BrowserWindow, Menu, Tray, desktopCapturer, globalShort
   powerMonitor, screen, session } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
+const { startChat } = require('./claude');
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -18,6 +20,7 @@ const HOUR = 60 * MINUTE;
 
 const HOTKEY = 'Control+Alt+T';
 const LINES_FILE = path.join(__dirname, 'lines.txt');
+const PERSONALITY_FILE = path.join(__dirname, 'personality.txt');
 const ICON = path.join(__dirname, 'assets', 'teddy.ico');
 
 // A multiple of 4, so it stays whole pixels when Windows scales the screen to 125% or 150%.
@@ -112,7 +115,7 @@ function withName(line) {
 
 /* ---------- His window ---------- */
 
-let win, panel, tray;
+let win, panel, chat, tray;
 let nap = { on: false, chosen: false };      // chosen: you told him to nap, so he waits for you to wake him
 let hidden = false;
 let menuOpen = false;
@@ -296,20 +299,26 @@ ipcMain.on('choice', from(({ id, action }) => {
   saveSettings();
 }));
 
+// A small window next to him that you can type in.
+function openWindow(page, title, box) {
+  const { workArea } = screenUnderHim();
+  const opened = new BrowserWindow({ ...FLOATING, ...box, title, icon: ICON, webPreferences: PAGE,
+    x: Math.round(clamp(box.x, workArea.x, workArea.x + workArea.width - box.width)),
+    y: Math.round(clamp(box.y, workArea.y, workArea.y + workArea.height - box.height)) });
+  opened.setAlwaysOnTop(true, 'screen-saver');
+  opened.setContentProtection(settings.hideWhenSharing);
+  opened.webContents.on('will-navigate', event => event.preventDefault());
+  opened.once('ready-to-show', () => opened.show());
+  opened.loadFile(path.join(__dirname, 'ui', page));
+  return opened;
+}
+
 function openReminderForm() {
   if (panel) return panel.focus();
   const size = { width: 312, height: 264 };
-  const { workArea } = screenUnderHim();
-  panel = new BrowserWindow({ ...FLOATING, ...size, title: 'Remind me', icon: ICON,
-    x: Math.round(clamp(settings.x - size.width / 2, workArea.x, workArea.x + workArea.width - size.width)),
-    y: Math.round(clamp(settings.y - HEIGHT - size.height, workArea.y, workArea.y + workArea.height - size.height)),
-    webPreferences: PAGE });
-  panel.setAlwaysOnTop(true, 'screen-saver');
-  panel.setContentProtection(settings.hideWhenSharing);
-  panel.webContents.on('will-navigate', event => event.preventDefault());
-  panel.once('ready-to-show', () => panel.show());
+  const x = settings.x - size.width / 2, y = settings.y - HEIGHT - size.height;
+  panel = openWindow('reminder.html', 'Remind me', { ...size, x, y });
   panel.on('closed', () => { panel = null; });
-  panel.loadFile(path.join(__dirname, 'ui', 'reminder.html'));
 }
 
 ipcMain.on('reminder', (event, { text, at } = {}) => {
@@ -324,6 +333,36 @@ ipcMain.on('reminder', (event, { text, at } = {}) => {
   if (answer && !reminding) speak(answer);
 });
 
+/* ---------- Chatting with Claude ---------- */
+
+function openChat() {
+  if (chat) return chat.window.focus();
+  if (hidden) setHidden(false);
+  if (nap.on) setNap(false);
+  const size = { width: 330, height: 420 };
+  const beside = HEIGHT * SHAPE / 2 + 12;
+  const fitsLeft = settings.x - beside - size.width >= screenUnderHim().workArea.x;
+  const window = openWindow('chat.html', 'Chat with Teddy', { ...size,
+    x: fitsLeft ? settings.x - beside - size.width : settings.x + beside, y: settings.y - size.height });
+  const show = (text, trouble) => {
+    if (!window.isDestroyed()) window.webContents.send('reply', { text, trouble });
+    if (!trouble) send('talk', text.length);
+  };
+  const now = new Date().toLocaleString([], { dateStyle: 'full', timeStyle: 'short' });
+  chat = { window, claude: null };
+  chat.claude = startChat({
+    personality: `${withName(fs.readFileSync(PERSONALITY_FILE, 'utf8'))}\nThis chat was opened on ${now}.`,
+    folder: app.getPath('userData'),
+    onReply: text => show(text, false),
+    onTrouble: text => show(text, true),
+  });
+  window.on('closed', () => { chat.claude.close(); chat = null; });
+}
+
+ipcMain.on('chat', (event, text) => {
+  if (event.sender === chat?.window.webContents && typeof text === 'string' && text.trim()) chat.claude.ask(text.trim().slice(0, 2000));
+});
+
 /* ---------- Speaking up by himself ---------- */
 
 let workingFor = 0;                          // time since your last break
@@ -335,7 +374,7 @@ let lookWait = 0;
 async function frontWindowTitle() {
   // Asks Windows for the list of open windows, front one first. A size of 0 means no pictures are taken.
   const windows = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } });
-  const mine = [win, panel].filter(Boolean).map(w => w.getMediaSourceId());
+  const mine = [win, panel, chat?.window].filter(Boolean).map(w => w.getMediaSourceId());
   return windows.find(w => !mine.includes(w.id))?.name.toLowerCase() ?? '';
 }
 
@@ -344,7 +383,7 @@ async function frontWindowTitle() {
 // talk, and less often while nothing changes, because looking costs battery.
 async function speakUp() {
   const now = Date.now();
-  if (hidden || nap.on || reminding || now - lastSpoke < GAP || now < nextLook) return;
+  if (hidden || nap.on || reminding || chat || now - lastSpoke < GAP || now < nextLook) return;
 
   if (settings.reactToApps) {
     const title = await frontWindowTitle();
@@ -413,6 +452,7 @@ function buildMenu() {
     submenu: [{ label: 'Cancel this reminder', click: () => cancelReminder(r.id) }],
   }));
   return Menu.buildFromTemplate([
+    { label: 'Chat with me…', click: openChat },
     { label: 'Remind me…', click: openReminderForm },
     ...(waiting.length ? [{ label: 'My reminders', submenu: waiting }] : []),
     { type: 'separator' },

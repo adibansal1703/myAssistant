@@ -1,7 +1,7 @@
 # Teddy
 
 A small teddy bear who lives on your Windows desktop. He sits above your other windows, keeps you company,
-and reminds you to take breaks. Everything he does stays on your computer.
+reminds you to take breaks, and chats with you through Claude if you like.
 
 ![Teddy in four moods: cool, happy, picked up, and asleep](assets/teddy.png)
 
@@ -28,10 +28,22 @@ The first time he runs, he sets himself to start when you sign in to Windows. Yo
 | Click him | Hops, giggles and says something |
 | Stroke his head with the mouse | Pushes up his sunglasses, holds his cheeks and wiggles his feet |
 | Drag him | Moves. Drop him near the taskbar and he sits on it |
-| Right-click him | Shows his menu: reminders, nap and settings |
+| Right-click him | Shows his menu: chat, reminders, nap and settings |
 | Press Ctrl+Alt+T | Hides, or comes back |
 
 He naps when you're away for 4 minutes. If he is hidden when a reminder is due, he comes back to tell you.
+
+## Chat with him
+
+Right-click him and choose "Chat with me". He answers through [Claude Code](https://claude.com/claude-code) on your own
+Claude plan, so you need Claude Code installed and signed in. Chats count towards your plan's usage. If an Anthropic API
+key is set on your computer, he ignores it, so he never bills it.
+
+- What you type in the chat goes to Claude, along with `personality.txt` and the name he calls you. Nothing else does.
+- He can only talk. He can't open files, see your screen or do things on your computer.
+- The chat isn't saved on your computer. He forgets it when you close the window.
+
+To change who he is in the chat, edit `personality.txt`, then open the chat again.
 
 ## Start and stop
 
@@ -48,7 +60,7 @@ The name he calls you is at the top. You can also teach him new apps and website
 - The title of the window in front, to pick a comment and to stay quiet during calls. He never saves it.
   Turn this off with "Comment on the app I'm using" in his menu. Then he can't tell when you're in a call.
 
-He never connects to the internet. His settings and your reminders are in `%APPDATA%\Teddy\settings.json`.
+Only the chat uses the internet. His settings and your reminders are in `%APPDATA%\Teddy\settings.json`.
 
 ## Good to know
 
@@ -67,5 +79,7 @@ He never connects to the internet. His settings and your reminders are in `%APPD
 - `lines.txt`: everything he says
 - `assets/`: his icon and the picture above
 - `main.js`: his brain (when he talks, naps and reminds)
-- `ui/`: his body (the drawing, how he moves, the speech bubble and the reminder form)
+- `claude.js`: how he chats through Claude Code
+- `personality.txt`: who he is when he chats
+- `ui/`: his body (the drawing, how he moves, the speech bubble, the chat and the reminder form)
 - `preload.js`: the small bridge between the two

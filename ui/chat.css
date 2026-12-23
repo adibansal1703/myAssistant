@@ -1,0 +1,26 @@
+/* The chat window. It borrows its colors, box and buttons from reminder.css. */
+
+html, body { height: 100%; }
+form { height: 100%; grid-template-rows: auto 1fr auto auto; }
+
+header { display: flex; justify-content: space-between; align-items: center; font-size: 15px; -webkit-app-region: drag; }
+#close { padding: 2px 9px 3px; -webkit-app-region: no-drag; }
+
+#log { scrollbar-width: thin; scrollbar-color: var(--line) transparent; display: flex; flex-direction: column; gap: 7px; overflow-y: auto; padding-right: 4px; user-select: text; }
+#log p {
+  max-width: 86%;
+  margin: 0;
+  padding: 7px 11px 8px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  border-radius: 14px;
+}
+#log .teddy { align-self: flex-start; background: #F6E9D5; border-bottom-left-radius: 4px; }
+#log .me { align-self: flex-end; color: #fff; background: var(--teal); border-bottom-right-radius: 4px; }
+#log .trouble { align-self: flex-start; background: #FBE3E0; }
+
+.row { display: flex; gap: 8px; }
+.row input { flex: 1; min-width: 0; }
+button:disabled { opacity: .5; cursor: default; }
+small { font-size: 11px; font-weight: 500; color: #7A6252; }

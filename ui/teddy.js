@@ -323,6 +323,11 @@ function hush() {
   setTimeout(feel, 200);
 }
 
+function talk(letters) {
+  until.talk = performance.now() + Math.min(2300, 500 + letters * 28);
+  hurry();
+}
+
 teddy.on('say', ({ text, wave, id, choices = [] }) => {
   const now = performance.now();
   $('words').textContent = text;
@@ -340,7 +345,7 @@ teddy.on('say', ({ text, wave, id, choices = [] }) => {
     delete bubble.dataset.stay;
     hushTimer = setTimeout(hush, Math.max(4500, 2000 + text.length * 65));
   }
-  until.talk = now + Math.min(2300, 500 + text.length * 28);
+  talk(text.length);
   if (wave) until.wave = now + 2600;
   hurry();
   feel();
@@ -351,6 +356,7 @@ bubble.addEventListener('click', () => { if (!bubble.dataset.stay) hush(); });
 /* ---------- Orders from main.js ---------- */
 
 teddy.on('hush', hush);
+teddy.on('talk', talk);      // he answered in the chat window
 
 teddy.on('asleep', on => {
   if (asleep && !on) until.stretch = performance.now() + 900;
