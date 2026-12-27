@@ -120,6 +120,7 @@ let grabbed = null;
 let hotkeyWorks = false;
 
 const send = (name, data) => { if (win && !win.isDestroyed()) win.webContents.send(name, data); };
+const myWindows = () => [win, chat?.window].filter(Boolean);      // him, and the chat while it's open
 
 const PAGE = { preload: path.join(__dirname, 'preload.js'), spellcheck: false };
 const FLOATING = { frame: false, transparent: true, hasShadow: false, thickFrame: false, resizable: false,
@@ -169,12 +170,15 @@ function createTeddy() {
   win.loadFile(path.join(__dirname, 'ui', 'index.html'));
 }
 
+// The chat hides and comes back with him. It stays open meanwhile, so the conversation isn't lost.
 function setHidden(value) {
   hidden = value;
-  if (hidden) return win.hide();
-  win.showInactive();
-  win.setAlwaysOnTop(true, 'screen-saver');
-  win.setContentProtection(settings.hideWhenSharing);
+  if (hidden) return myWindows().forEach(w => w.hide());
+  for (const w of myWindows()) {
+    w.showInactive();
+    w.setAlwaysOnTop(true, 'screen-saver');
+    w.setContentProtection(settings.hideWhenSharing);
+  }
   place();
 }
 
@@ -274,8 +278,8 @@ ipcMain.on('petted', from(() => say('petted', { asked: true, every: 25 * SECOND 
 /* ---------- Chatting with Claude ---------- */
 
 function openChat() {
+  if (hidden) setHidden(false);      // first, so a chat that hid with him is back on screen too
   if (chat) return chat.window.focus();
-  if (hidden) setHidden(false);
   if (napping) setNap(false);
   const size = { width: 264, height: 290 };
   const beside = HEIGHT * SHAPE / 2 + 12;
@@ -287,7 +291,7 @@ function openChat() {
   window.setAlwaysOnTop(true, 'screen-saver');
   window.setContentProtection(settings.hideWhenSharing);
   window.webContents.on('will-navigate', event => event.preventDefault());
-  window.once('ready-to-show', () => window.show());
+  window.once('ready-to-show', () => { if (!hidden) window.show(); });      // unless you hid him while it was loading
   window.loadFile(path.join(__dirname, 'ui', 'chat.html'));
   const show = (text, trouble) => {
     if (!window.isDestroyed()) window.webContents.send('reply', { text, trouble });
@@ -318,9 +322,12 @@ let lookWait = 0;
 async function frontWindowTitle() {
   // Asks Windows for the list of open windows, front one first. A size of 0 means no pictures are taken.
   const windows = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } });
-  const mine = [win, chat?.window].filter(Boolean).map(w => w.getMediaSourceId());
+  const mine = myWindows().map(w => w.getMediaSourceId());
   return windows.find(w => !mine.includes(w.id))?.name.toLowerCase() ?? '';
 }
+
+// Is it a call or a slide show? The words are under [quiet when: ...] in lines.txt.
+const isCall = title => readLines().quiet.some(word => title.includes(word));
 
 // Every few seconds: is there something worth saying? First he looks at the title of the window
 // in front, to comment on it and to stay quiet during calls. He only looks when he is allowed to
@@ -331,12 +338,12 @@ async function speakUp() {
 
   if (settings.reactToApps) {
     const title = await frontWindowTitle();
-    const { when, quiet } = readLines();
+    const { when } = readLines();
     lookWait = title === front.title ? Math.min(lookWait * 2, 20 * SECOND) : 5 * SECOND;
     nextLook = now + lookWait;
     const section = when.find(w => w.words.some(word => title.includes(word)))?.section ?? null;
     front = { title, section, since: section === front.section ? front.since : now };
-    if (quiet.some(word => title.includes(word))) return;
+    if (isCall(title)) return;
   }
 
   if (settings.reactToApps && front.section && now - front.since >= 5 * SECOND) {
@@ -369,9 +376,15 @@ function tick() {
     const gone = now - leftAt;
     leftAt = null;
     if (napping) setNap(false);
-    if (gone > 3 * HOUR) greet();
-    else if (gone > 15 * MINUTE) say('back', { asked: true, wave: true });
+    if (gone > 15 * MINUTE) welcomeBack(gone).catch(logError);
   }
+}
+
+// You're using the computer again. If you were sitting in a call all along, he stays quiet.
+async function welcomeBack(gone) {
+  if (hidden || settings.reactToApps && isCall(await frontWindowTitle())) return;
+  if (gone > 3 * HOUR) greet();
+  else say('back', { asked: true, wave: true });
 }
 
 /* ---------- The right-click menu ---------- */
@@ -385,7 +398,8 @@ function buildMenu() {
     { label: 'Chat with me…', click: openChat },
     { type: 'separator' },
     toggle('Comment on the app I\'m using', 'reactToApps'),
-    toggle('Invisible in screen sharing and screenshots', 'hideWhenSharing', () => win.setContentProtection(settings.hideWhenSharing)),
+    toggle('Invisible in screen sharing and screenshots', 'hideWhenSharing',
+      () => myWindows().forEach(w => w.setContentProtection(settings.hideWhenSharing))),
     { type: 'separator' },
     { label: hidden ? 'Show him' : 'Hide him', ...(hotkeyWorks && { accelerator: HOTKEY, registerAccelerator: false }), click: () => setHidden(!hidden) },
     { label: 'Quit', click: () => app.quit() },
