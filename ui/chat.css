@@ -57,6 +57,32 @@ header { display: flex; justify-content: space-between; align-items: center; fon
 #log .trouble { align-self: flex-start; background: #FBE3E0; }
 #log .note { max-width: 100%; padding: 0 9px; font-size: 11px; color: #7A6353; }
 
+/* what he wants to do, and your answer */
+.card {
+  display: grid;
+  gap: 5px;
+  padding: 7px 9px 9px;
+  background: #fff;
+  border: 1.5px solid var(--teal);
+  border-radius: 12px;
+}
+.card small { font-size: 11px; color: #7A6353; }
+.card strong { font-weight: 600; overflow-wrap: anywhere; }
+.card pre {
+  max-height: 62px;
+  margin: 0;
+  padding: 4px 6px;
+  overflow: auto;
+  font: 11px/1.35 Consolas, monospace;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  background: var(--cream);
+  border-radius: 6px;
+  scrollbar-width: thin;
+}
+.card em { font-style: normal; color: #A3301F; }
+.card ~ .thinking { display: none; }
+
 #emojis:not([hidden]) { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; }
 #emojis button { padding: 2px 0 3px; font-size: 16px; background: none; }
 #emojis button:hover { background: var(--cream); }
@@ -84,7 +110,7 @@ button {
   border-radius: 10px;
   cursor: pointer;
 }
-button[type="submit"] { color: #fff; background: var(--teal); }
+button[type="submit"], .yes { color: #fff; background: var(--teal); }
 button:hover { filter: brightness(.95); }
 button:disabled { opacity: .5; cursor: default; }
 #smile { padding: 3px 6px 4px; font-size: 15px; }

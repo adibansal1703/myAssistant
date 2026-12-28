@@ -37,8 +37,10 @@ Claude plan, so you need Claude Code installed and signed in. Chats count toward
 key is set on your computer, he ignores it, so he never bills it.
 
 - What you type in the chat goes to Claude, along with `personality.txt`, the name he calls you and what he remembers
-  about you. Nothing else does.
-- He can only talk. He can't open files, see your screen or do things on your computer.
+  about you. So does what he looks at or reads to do what you ask.
+- He can do things for you when you ask: look at your screen, set alarms, search the web, open apps, websites and files,
+  and work with your files. Before he changes anything on your computer, he shows you the exact step and waits for your yes.
+- To make him only talk, untick "Do things for me when I ask" in his menu.
 - The chat itself isn't saved on your computer. When you close the window, he only keeps what he wrote down.
 
 ## What he remembers
@@ -74,8 +76,9 @@ To stop him, right-click him and choose Quit. To start him again, open Teddy fro
 - Where the mouse is, and how long ago you last used the mouse or keyboard. Not which keys you press.
 - The title of the window in front, to pick a comment and to stay quiet during calls. He never saves it.
   Turn this off with "Comment on the app I'm using" in his menu. Then he can't tell when you're in a call.
+- Your screen, only when you ask him about it in the chat. The picture goes to Claude and is never saved.
 
-Only the chat uses the internet. His settings are in `%APPDATA%\Teddy\settings.json`.
+Only the chat uses the internet. His settings and alarms are in `%APPDATA%\Teddy\settings.json`.
 
 ## Good to know
 
@@ -113,6 +116,9 @@ The files:
 - `personality.txt`: who he is when he chats
 - `main.js`: his brain (when he talks, chats and naps)
 - `claude.js`: how he chats through Claude Code
+- `hands.js`: what he can do for you, and what he asks first
+- `bridge.js`: how Claude Code reaches his hands
+- `alarms.js`: works out when an alarm rings
 - `memory.js`: how he remembers things between chats
 - `ui/`: his body (the drawing, how he moves, the speech bubble and the little windows)
 - `preload.js`: the small bridge between the two

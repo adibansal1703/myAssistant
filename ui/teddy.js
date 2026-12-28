@@ -47,7 +47,7 @@ const part = {
 const gaze = { x: new Spring(0, 170, 22), y: new Spring(0, 170, 22) };
 const springs = [...Object.values(part), ...Object.values(gaze)];
 
-const until = { wave: 0, talk: 0, happy: 0, grin: 0, stretch: 0 };
+const until = { wave: 0, talk: 0, happy: 0, grin: 0, stretch: 0, peek: 0 };
 let asleep = false;
 let asleepSince = 0;
 let held = false;
@@ -81,7 +81,7 @@ function act(now) {
   part.tilt.target = held || stretching ? 0 : asleep ? 9 : happy ? 5 * petSide + 4 * wiggle : waving ? 7 : near ? curious : glance;
   part.nod.target = asleep ? 8 : stretching ? -5 : 0;
   part.lift.target = held ? 1 : 0;
-  part.shades.target = held || happy || now < until.grin ? 1 : 0;
+  part.shades.target = held || happy || now < Math.max(until.grin, until.peek) ? 1 : 0;
   part.blush.target = happy || now < until.grin ? 1 : .75;
 
   if (asleep && !held && now > next.z) {
@@ -165,7 +165,7 @@ function frame(now) {
   draw(now);
 
   const { armL, armR, height, sway, lift, hop, shades } = part;
-  const big = held || now < Math.max(until.wave, until.talk, until.stretch) || [...floats].some(f => f.kind === 'heart')
+  const big = held || now < Math.max(until.wave, until.talk, until.stretch, until.peek) || [...floats].some(f => f.kind === 'heart')
     || [armL, armR, height, sway, lift, hop, shades].some(s => !s.still);
   const small = now < Math.max(until.happy, until.grin) || Object.values(part).some(s => !s.still);
   const looking = !gaze.x.still || !gaze.y.still;
@@ -318,6 +318,7 @@ function placeBubble() {
 
 function hush() {
   clearTimeout(hushTimer);
+  chime(false);
   bubble.classList.remove('open');
   setTimeout(feel, 200);
 }
@@ -327,24 +328,68 @@ function talk(letters) {
   hurry();
 }
 
-teddy.on('say', ({ text, wave }) => {
+// lasts: the bubble stays until you press one of its buttons
+function say(text, { wave = false, lasts = false } = {}) {
   $('words').textContent = text;
+  $('alarm').hidden = !lasts;
   placeBubble();
   bubble.classList.add('open');
   clearTimeout(hushTimer);
-  hushTimer = setTimeout(hush, Math.max(4500, 2000 + text.length * 65));
+  if (!lasts) hushTimer = setTimeout(hush, Math.max(4500, 2000 + text.length * 65));
   talk(text.length);
   if (wave) until.wave = performance.now() + 2600;
   hurry();
   feel();
-});
+}
+teddy.on('say', ({ text, wave }) => say(text, { wave }));
 
-bubble.addEventListener('click', hush);
+bubble.addEventListener('click', () => { if ($('alarm').hidden) hush(); });
+
+/* ---------- Alarms ---------- */
+
+let sound = null;
+
+// Three soft notes, over and over. They start quietly, get louder, and stop by themselves after five minutes.
+function chime(on) {
+  sound?.close();
+  sound = on ? new AudioContext() : null;
+  if (!on) return;
+  const rate = sound.sampleRate;
+  const tune = sound.createBuffer(1, 2.6 * rate, rate);
+  const wave = tune.getChannelData(0);
+  for (const [i, note] of [659.3, 784, 1046.5].entries()) {
+    const start = Math.round(i * .22 * rate);
+    for (let n = start; n < wave.length; n++) {
+      const t = (n - start) / rate;
+      wave[n] += .3 * Math.min(1, t * 200) * Math.exp(-4 * t) * (Math.sin(2 * Math.PI * note * t) + .25 * Math.sin(4 * Math.PI * note * t));
+    }
+  }
+  const loudness = sound.createGain();
+  loudness.gain.setValueAtTime(.15, 0);
+  loudness.gain.linearRampToValueAtTime(1, 40);
+  const bell = sound.createBufferSource();
+  bell.buffer = tune;
+  bell.loop = true;
+  bell.connect(loudness).connect(sound.destination);
+  bell.start();
+  bell.stop(300);
+}
+
+// late: he couldn't ring at the right time, so he only tells you.
+teddy.on('ring', ({ text, late }) => {
+  $('stop').textContent = late ? 'OK' : 'Stop';
+  $('later').hidden = late;
+  say(text, { wave: true, lasts: true });
+  chime(!late);
+});
+$('stop').addEventListener('click', () => teddy.send('alarm', false));
+$('later').addEventListener('click', () => teddy.send('alarm', true));
 
 /* ---------- Orders from main.js ---------- */
 
 teddy.on('hush', hush);
 teddy.on('talk', talk);      // he answered in the chat window
+teddy.on('peek', () => { until.peek = performance.now() + 1600; hurry(); });      // he is looking at your screen
 
 teddy.on('asleep', on => {
   if (asleep && !on) until.stretch = performance.now() + 900;

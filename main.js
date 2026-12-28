@@ -1,18 +1,26 @@
 'use strict';
 
-// Teddy's brain: the window he lives in, and when he talks, chats and naps.
+// Teddy's brain: the window he lives in, and when he talks, chats, naps and rings.
 //
 // Private by design:
 //  - His windows can't use the internet: web requests are blocked below.
-//  - The one exception is the chat, which you open yourself. What you type there goes to Claude (see claude.js).
-//  - Settings, and what he remembers from your chats, are saved in %APPDATA%\Teddy, which OneDrive doesn't copy.
+//  - The one exception is the chat, which you open yourself. What you type there goes to Claude (see claude.js), and so
+//    does what he looks at or reads to do what you ask (see hands.js).
+//  - He takes a picture of your screen only for that. It is never saved.
+//  - Settings, alarms, and what he remembers from your chats, are saved in %APPDATA%\Teddy, which OneDrive doesn't copy.
 //  - Window titles are only compared with the words in lines.txt. They are never saved.
 
-const { app, BaseWindow, BrowserWindow, Menu, Tray, desktopCapturer, globalShortcut, ipcMain,
-  powerMonitor, screen, session, shell } = require('electron');
+const { app, BaseWindow, BrowserWindow, Menu, Tray, clipboard, desktopCapturer, globalShortcut, ipcMain,
+  powerMonitor, powerSaveBlocker, screen, session, shell } = require('electron');
+const { execFile, spawn } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
+const { setTimeout: wait } = require('node:timers/promises');
+const { promisify } = require('node:util');
+const alarms = require('./alarms');
 const { startChat } = require('./claude');
+const hands = require('./hands');
 const memory = require('./memory');
 
 const SECOND = 1000;
@@ -50,7 +58,9 @@ const DEFAULTS = {
   reactToApps: true,
   hideWhenSharing: true,
   remember: true,             // he may write down things from your chats
+  helping: true,              // he may look at your screen and do things for you, when you ask in the chat
   napAfterMinutes: 4,
+  alarms: [],                 // { id, what, at, days }, see alarms.js
 };
 let settings;
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -185,6 +195,7 @@ function createTeddy() {
 // The chat hides and comes back with him. It stays open meanwhile, so the conversation isn't lost.
 function setHidden(value) {
   hidden = value;
+  if (hidden && ringing) stopRinging();
   if (hidden) return myWindows().forEach(w => w.hide());
   for (const w of myWindows()) {
     w.showInactive();
@@ -275,7 +286,7 @@ const lastTime = new Map();
 // every: the least time before the same section may come up again.
 function say(section, { asked = false, wave = false, every = 0 } = {}) {
   const now = Date.now();
-  if (hidden || napping) return false;
+  if (hidden || napping || ringing) return false;
   if (!asked && now - lastSpoke < GAP) return false;
   if (now - (lastTime.get(section) ?? 0) < every) return false;
   const text = lineFrom(section);
@@ -303,6 +314,61 @@ ipcMain.on('poke', from(() => {
 }));
 ipcMain.on('petted', from(() => say('petted', { asked: true, every: 25 * SECOND })));
 
+/* ---------- Alarms ---------- */
+
+const LATE = 10 * MINUTE;      // the computer was asleep or off when it should have rung. Then he only tells you
+let ringing = null;            // the number of the alarm he is showing you
+let awake = null;              // keeps the computer from falling asleep before an alarm
+
+function setAlarms(list) {
+  settings.alarms = list.sort((a, b) => a.at - b.at);
+  saveSettings();
+}
+
+function addAlarm(alarm) {
+  const added = { id: Math.max(0, ...settings.alarms.map(a => a.id)) + 1, ...alarm };
+  setAlarms([...settings.alarms, added]);
+  return added;
+}
+
+function removeAlarm(id) {
+  setAlarms(settings.alarms.filter(a => a.id !== id));
+  if (ringing === id) stopRinging();
+}
+
+function checkAlarms(now) {
+  const due = settings.alarms.find(a => a.at <= now);
+  if (due && !ringing) ring(due);
+
+  // On battery he only keeps the computer awake for the last hour.
+  const early = (powerMonitor.isOnBatteryPower() ? 1 : 12) * HOUR;
+  const needed = settings.alarms.some(a => a.at - now < early && now - a.at < LATE);
+  if (needed && awake === null) awake = powerSaveBlocker.start('prevent-app-suspension');
+  if (!needed && awake !== null) { powerSaveBlocker.stop(awake); awake = null; }
+}
+
+function ring({ id, what, at }) {
+  ringing = id;
+  if (hidden) setHidden(false);
+  if (napping) setNap(false);
+  if (!menuOpen) win.moveTop();
+  const late = Date.now() - at > LATE;
+  send('ring', { text: `⏰ ${late ? `I couldn't ring ${alarms.when({ at })}` : alarms.clock(at)}\n${what}`, late });
+}
+
+// It stays on the list until you've seen it. An alarm that comes back moves on to its next day.
+function stopRinging(later = false) {
+  const alarm = settings.alarms.find(a => a.id === ringing);
+  ringing = null;
+  send('hush');
+  if (!alarm) return;
+  const now = Date.now();
+  const again = alarm.days.length ? [{ ...alarm, at: alarms.next(alarm.at, alarm.days, now) }] : [];
+  setAlarms([...settings.alarms.filter(a => a !== alarm), ...again]);
+  if (later) addAlarm({ what: alarm.what, at: now + 5 * MINUTE, days: [] });
+}
+ipcMain.on('alarm', from(later => { if (ringing) stopRinging(later === true); }));
+
 /* ---------- What he calls you ---------- */
 
 function askName() {
@@ -323,35 +389,106 @@ ipcMain.on('name', (event, answer) => {
   else if (answered) greet();
 });
 
+/* ---------- What he can do for you (see hands.js for what needs your yes) ---------- */
+
+// The folders where he may read without asking.
+const yourFolders = () => ['desktop', 'documents', 'downloads', 'pictures', 'music', 'videos']
+  .map(name => orLog(() => app.getPath(name))).filter(folder => folder && fs.existsSync(folder));
+
+// A picture of each screen, for Claude. He looks past himself and the chat, and shows that he is looking.
+async function lookAtScreen() {
+  send('peek');
+  myWindows().forEach(w => w.setContentProtection(true));
+  try {
+    await wait(150);      // Windows needs a moment to leave them out
+    const screens = screen.getAllDisplays();
+    const seen = [];
+    for (const [i, { id, size, scaleFactor }] of screens.entries()) {
+      const scale = Math.min(scaleFactor, 2560 / Math.max(size.width, size.height));      // Claude can't see more detail than that
+      const thumbnailSize = { width: Math.round(size.width * scale), height: Math.round(size.height * scale) };
+      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize });
+      const picture = (sources.find(source => source.display_id === `${id}`) ?? sources[i])?.thumbnail;
+      if (!picture || picture.isEmpty()) throw new Error('Windows didn\'t give a picture of the screen.');
+      const png = picture.toPNG();
+      const big = png.length > 3_500_000;
+      seen.push({ type: 'text', text: `Screen ${i + 1} of ${screens.length}:` },
+        { type: 'image', mimeType: big ? 'image/jpeg' : 'image/png', data: (big ? picture.toJPEG(85) : png).toString('base64') });
+    }
+    return seen;
+  } finally {
+    myWindows().forEach(w => w.setContentProtection(settings.hideWhenSharing));
+  }
+}
+
+// Everything in the Start menu: { Name, AppID }
+async function installedApps() {
+  const { stdout } = await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+    '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-StartApps | ConvertTo-Json -Compress'], { windowsHide: true, timeout: 30 * SECOND });
+  return [].concat(JSON.parse(stdout));
+}
+
+const computer = {
+  look: lookAtScreen,
+  alarms: { list: () => settings.alarms, add: addAlarm, remove: removeAlarm },
+  apps: installedApps,
+  openApp: id => { spawn('explorer.exe', [`shell:AppsFolder\\${id}`], { stdio: 'ignore' }).on('error', logError); },
+  openAddress: address => shell.openExternal(address),
+  openFile: async file => { const problem = await shell.openPath(file); if (problem) throw new Error(problem); },
+  copy: text => clipboard.writeText(text),
+  recycle: file => shell.trashItem(file),
+};
+
 /* ---------- Chatting with Claude ---------- */
 
 function openChat() {
   if (hidden) setHidden(false);      // first, so a chat that hid with him is back on screen too
   if (chat) return chat.window.focus();
   if (napping) setNap(false);
-  const now = new Date().toLocaleString([], { dateStyle: 'full', timeStyle: 'short' });
+  const { helping } = settings;
+  const folders = helping ? yourFolders() : [];
   const personality = [fs.readFileSync(inUse('personality.txt'), 'utf8').trim(), settings.remember ? memory.RULES : memory.FORGETFUL,
-    `This chat was opened on ${now}.`].join('\n\n').replaceAll('{name}', () => settings.name || 'your friend');
-  const window = openBeside('chat.html', 'Chat with Teddy', 264, 290);
-  const show = reply => { if (!window.isDestroyed()) window.webContents.send('reply', reply); };
-  chat = { window, claude: null };
+    helping ? hands.RULES : hands.TALK_ONLY, 'Every message from {name} starts with the time it was sent.'].join('\n\n')
+    .replaceAll('{folders}', () => folders.join(', ')).replaceAll('{name}', () => settings.name || 'your friend');
+
+  const window = openBeside('chat.html', 'Chat with Teddy', 264, 290, helping ? { helping } : {});
+  const show = (name, data) => { if (!window.isDestroyed()) window.webContents.send(name, data); };
+  const questions = new Map();
+
+  // Shows you a question and waits for your answer. If nobody waits for it anymore, because you stopped him, it's a no.
+  const ask = (question, signal) => new Promise(resolve => {
+    const id = randomUUID();
+    const answer = yes => { if (questions.delete(id)) { show('answered', { id, yes }); resolve(yes); } };
+    questions.set(id, answer);
+    signal.addEventListener('abort', () => answer(false));
+    show('ask', { id, ...question });
+  });
+
+  chat = { window, questions, claude: null };
   chat.claude = startChat({
     personality,
-    opening: () => settings.remember && orLog(() => memory.recall(memoryFile())) || '',
+    hands: helping ? hands.giveHands({ ...computer, folders, ask }) : null,
+    before: first => `${first && settings.remember && orLog(() => memory.recall(memoryFile())) || ''}[${
+      new Date().toLocaleString([], { dateStyle: 'full', timeStyle: 'short' })}] `,
     folder: app.getPath('userData'),
-    onReply: answer => {
+    onStep: step => show('step', step),
+    onReply: (answer, more) => {
       const { text, notes } = memory.split(answer);
-      show({ text, notes: settings.remember && orLog(() => memory.save(memoryFile(), notes)) || [] });
+      show('reply', { text, more, notes: settings.remember && orLog(() => memory.save(memoryFile(), notes)) || [] });
       send('talk', text.length);
     },
-    onTrouble: text => show({ text, trouble: true }),
+    onTrouble: text => show('reply', { text, trouble: true }),
   });
   window.on('closed', () => { chat.claude.close(); chat = null; });
 }
 
-ipcMain.on('chat', (event, text) => {
-  if (event.sender === chat?.window.webContents && typeof text === 'string' && text.trim()) chat.claude.ask(text.trim().slice(0, 2000));
-});
+const fromChat = handler => (event, data) => { if (event.sender === chat?.window.webContents) handler(data); };
+
+ipcMain.on('chat', fromChat(text => { if (typeof text === 'string' && text.trim()) chat.claude.ask(text.trim().slice(0, 2000)); }));
+ipcMain.on('answer', fromChat(({ id, yes }) => chat.questions.get(id)?.(yes === true)));
+ipcMain.on('stop', fromChat(() => {
+  chat.claude.stop();
+  for (const answer of chat.questions.values()) answer(false);
+}));
 
 /* ---------- Speaking up by himself ---------- */
 
@@ -396,7 +533,7 @@ async function speakUp() {
   }
 }
 
-/* ---------- Once a second: naps and greetings ---------- */
+/* ---------- Once a second: naps, greetings and alarms ---------- */
 
 let lastTick = Date.now();
 let leftAt = null;
@@ -412,13 +549,15 @@ function tick() {
   if (laptopSlept) leftAt ??= now - passed;
   if (away) leftAt ??= now - idle;
 
-  if (away && !napping) setNap(true);
+  if (away && !napping && !ringing) setNap(true);
   if (!away && leftAt) {
     const gone = now - leftAt;
     leftAt = null;
     if (napping) setNap(false);
     if (gone > 15 * MINUTE) welcomeBack(gone).catch(logError);
   }
+
+  checkAlarms(now);
 }
 
 // You're using the computer again. If you were sitting in a call all along, he stays quiet.
@@ -435,9 +574,15 @@ function buildMenu() {
     label, type: 'checkbox', checked: settings[key],
     click: item => { settings[key] = item.checked; saveSettings(); after(); },
   });
+  const set = settings.alarms.map(alarm => ({
+    label: `${alarms.when(alarm)}: ${alarm.what}`.replaceAll('&', '&&'),
+    submenu: [{ label: 'Turn it off', click: () => removeAlarm(alarm.id) }],
+  }));
   return Menu.buildFromTemplate([
     { label: 'Chat with me…', click: openChat },
+    ...(set.length ? [{ label: 'My alarms', submenu: set }] : []),
     { type: 'separator' },
+    toggle('Do things for me when I ask', 'helping', () => chat?.window.close()),      // the next chat starts with the new rules
     toggle('Comment on the app I\'m using', 'reactToApps'),
     toggle('Remember things from our chats', 'remember'),
     toggle('Invisible in screen sharing and screenshots', 'hideWhenSharing',
@@ -487,6 +632,7 @@ function start() {
   ipcMain.on('ready', () => {
     setHidden(hidden);
     send('asleep', napping);
+    ringing = null;      // if his page had to start again, an alarm rings again
     if (started) return;
     started = true;
     followCursor();

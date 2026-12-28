@@ -77,7 +77,21 @@ html, body {
   margin: 0;
   overflow-wrap: anywhere;
   text-wrap: pretty;
+  white-space: pre-line;
 }
+
+#alarm:not([hidden]) { display: flex; gap: 6px; margin-top: 7px; }
+#alarm button {
+  padding: 4px 11px 5px;
+  font: inherit;
+  color: var(--ink);
+  background: #F6E9D5;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+}
+#alarm #stop { color: #fff; background: #267F7A; }
+#alarm button:hover { filter: brightness(.95); }
 
 @media (prefers-reduced-motion: reduce) {
   #bubble, #bubble.open { transition: none; transform: none; }

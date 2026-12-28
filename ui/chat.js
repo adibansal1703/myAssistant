@@ -1,6 +1,6 @@
 'use strict';
 
-// The chat window. main.js passes what you type to Claude and sends the answer back here.
+// The chat window. main.js passes what you type to Claude. Back come his answers, what he is doing, and his questions.
 
 const form = document.getElementById('form');
 const log = document.getElementById('log');
@@ -8,35 +8,87 @@ const what = document.getElementById('what');
 const send = form.querySelector('[type="submit"]');
 const emojis = document.getElementById('emojis');
 const smile = document.getElementById('smile');
-let thinking = null;
+const stop = document.getElementById('stop');
+const cards = new Map();      // the questions that wait for your answer
+let thinking = null;          // the bubble that shows what he is doing. Always the last one
+
+function make(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  node.textContent = text;
+  return node;
+}
 
 function add(who, text) {
-  const line = document.createElement('p');
-  line.className = who;
-  line.textContent = text;
-  log.append(line);
+  const line = make('p', who, text);
+  log.insertBefore(line, thinking);
   log.scrollTop = log.scrollHeight;
   return line;
 }
+
+function work(on) {
+  thinking?.remove();
+  thinking = null;
+  if (on) thinking = add('teddy thinking', '…');
+  send.disabled = send.hidden = on;
+  stop.hidden = !on;
+}
+
+const hint = new URLSearchParams(location.search).get('helping') && add('note', 'Try "What\'s on my screen?", "Wake me at 7" or "Open YouTube".');
 
 form.addEventListener('submit', e => {
   e.preventDefault();
   const text = what.value.trim();
   if (!text || thinking) return;
   showEmojis(false);
+  if (hint) hint.remove();
   add('me', text);
   what.value = '';
-  thinking = add('teddy', '…');
-  send.disabled = true;
+  work(true);
   teddy.send('chat', text);
 });
 
-teddy.on('reply', ({ text, trouble, notes = [] }) => {
-  thinking?.remove();
-  thinking = null;
-  send.disabled = false;
+stop.addEventListener('click', () => { teddy.send('stop'); what.focus(); });
+
+// more: he goes on with the job after this
+teddy.on('reply', ({ text, trouble, more, notes = [] }) => {
+  if (!more) work(false);
   add(trouble ? 'trouble' : 'teddy', text);
   for (const { what, fact } of notes) add('note', `${what === 'remember' ? 'Remembered' : 'Forgot'}: ${fact}`);
+});
+
+/* ---------- When he does something for you ---------- */
+
+// doing: what he is busy with. did: what he has done, in small print.
+teddy.on('step', ({ doing, did }) => {
+  if (!thinking) return;
+  thinking.textContent = doing ? `${doing}…` : '…';
+  if (did && thinking.previousSibling.textContent !== did) add('note', did);
+});
+
+// Before he changes something. what: in plain words. how: the exact step.
+teddy.on('ask', ({ id, what, how, warning }) => {
+  const card = make('div', 'card', '');
+  const choice = (label, className, yes) => {
+    const button = make('button', className, label);
+    button.type = 'button';
+    button.addEventListener('click', () => teddy.send('answer', { id, yes }));
+    return button;
+  };
+  const row = make('div', 'row', '');
+  row.append(choice('Yes, do it', 'yes', true), choice('No', '', false));
+  card.append(make('small', '', 'Can I do this?'), make('strong', '', what), make('pre', '', how));
+  if (warning) card.append(make('em', '', warning));
+  card.append(row);
+  cards.set(id, { card, what });
+  log.insertBefore(card, thinking);
+  log.scrollTop = log.scrollHeight;
+});
+
+teddy.on('answered', ({ id, yes }) => {
+  const { card, what } = cards.get(id);
+  cards.delete(id);
+  card.replaceWith(make('p', 'note', `You said ${yes ? 'yes' : 'no'}: ${what}`));
 });
 
 /* ---------- Emojis ---------- */
