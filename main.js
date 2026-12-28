@@ -63,11 +63,10 @@ let settings;
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 
 function loadSettings() {
-  try {
-    settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) };
-  } catch {
-    settings = { ...DEFAULTS };
-  }
+  let saved = null;
+  try { saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch {}
+  // Only the ones above. An older Teddy had others, and they are gone from the file the next time it is saved.
+  settings = Object.fromEntries(Object.entries(DEFAULTS).map(([name, usual]) => [name, saved?.[name] ?? usual]));
 }
 
 function saveSettings() {
@@ -486,7 +485,9 @@ function openChat() {
 
 const fromChat = handler => (event, data) => { if (event.sender === chat?.window.webContents) handler(data); };
 
-ipcMain.on('chat', fromChat(text => { if (typeof text === 'string' && text.trim()) chat.claude.ask(text.trim().slice(0, 2000)); }));
+ipcMain.on('chat', fromChat(({ text, pasted }) => {
+  if (typeof text === 'string' && text.trim()) chat.claude.ask(text.trim().slice(0, 2000), pasted === true);
+}));
 ipcMain.on('answer', fromChat(({ id, yes }) => chat.questions.get(id)?.(yes === true)));
 ipcMain.on('stop', fromChat(() => {
   chat.claude.stop();

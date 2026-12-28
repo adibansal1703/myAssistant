@@ -42,11 +42,15 @@ key is set on your computer, he ignores it, so he never bills it.
   and work with your files. Before he changes anything or runs a command on your computer, he shows you the exact step and
   waits for your yes.
 - Files with passwords or keys in them stay closed, such as `passwords.txt`, `.env` and `*.pem`. He goes by the name of the
-  file, so he can't know about a password in a file with an ordinary name.
-- Once he has read a web page, a file or your screen, he asks before he opens an address you didn't type yourself. That way
-  a trick text can't make him send your information somewhere.
+  file, so he can't know about a password in a file with an ordinary name. And if you say yes to a command that reads a
+  whole folder, it reads such a file too. The question warns you then.
+- Commands that hide what they do, send something to the internet, or change how your computer is protected or what starts
+  by itself are blocked, even if you say yes. No such list is ever complete, so still read a step before you say yes.
+- Once he has read a web page, a file, your screen or a text you pasted, he asks before he opens an address you didn't type
+  yourself. That way a trick text can't make him send your information somewhere.
 - To make him only talk, untick "Do things for me when I ask" in his menu.
-- The chat itself isn't saved on your computer. When you close the window, he only keeps what he wrote down.
+- The chat itself isn't saved on your computer. When you close the window, he clears away what Claude Code left behind, and
+  only keeps what he wrote down.
 
 ## What he remembers
 

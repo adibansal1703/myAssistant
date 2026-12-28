@@ -8,6 +8,7 @@
 //  - The conversation is never saved on this computer.
 
 const { execFileSync, spawn } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -29,15 +30,22 @@ function findClaude() {
   return null;
 }
 
-// The conversation isn't saved. But Claude Code puts a very long result of a step in a file and leaves it there, in a folder
-// for each chat. This takes those folders away. If you used Claude Code in his folder yourself, that chat stays: it has a
-// .jsonl file next to its folder.
-function forget(folder) {
-  const chats = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects', folder.replace(/[^a-z\d]/gi, '-'));
-  for (const chat of fs.readdirSync(chats)) {
-    if (!/^[\da-f-]{36}$/.test(chat) || fs.existsSync(path.join(chats, `${chat}.jsonl`))) continue;
-    fs.rmSync(path.join(chats, chat), { recursive: true, force: true, maxRetries: 3 });
+// The conversation isn't saved, but Claude Code leaves things behind: a very long result of a step in a file, a log of when he
+// did what, and small files about the chat. This takes them away. number: of the chat. pid: of the Claude Code that ran it.
+function forget(folder, number, pid) {
+  const home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
+  const project = folder.replace(/[^a-z\d]/gi, '-');      // the name Claude Code gives to a folder
+  const remove = (...parts) => { try { fs.rmSync(path.join(...parts), { recursive: true, force: true, maxRetries: 3 }); } catch {} };
+
+  const chats = path.join(home, 'projects', project);
+  for (const chat of fs.existsSync(chats) ? fs.readdirSync(chats) : []) {
+    // A chat that you had with Claude Code in this folder yourself stays. That one has a .jsonl file next to its folder.
+    if (/^[\da-f-]{36}$/.test(chat) && !fs.existsSync(path.join(chats, `${chat}.jsonl`))) remove(chats, chat);
   }
+  remove(home, 'session-env', number);
+  remove(home, 'file-history', number);
+  remove(home, 'sessions', `${pid}.json`);
+  remove(process.env.LOCALAPPDATA, 'claude-cli-nodejs', 'Cache', project, 'mcp-logs-teddy');
 }
 
 // hands: what he can do (see hands.js), or null if he can only talk.
@@ -48,6 +56,7 @@ function startChat({ personality, hands, before, folder, onStep, onReply, onTrou
   const bridge = hands ? openBridge(hands.tools, hands.use) : null;
   const steps = new Map();      // what he is doing right now
   let claude = null;
+  let number = null;            // of this chat, for Claude Code
   let starting = null;
   let timer = 0;
   let first = true;
@@ -66,7 +75,7 @@ function startChat({ personality, hands, before, folder, onStep, onReply, onTrou
     if (old) {
       // Both wait until it's done, so nothing stays behind when Teddy quits. If it doesn't work, it was already gone.
       try { if (old.pid && old.exitCode === null) execFileSync('taskkill', ['/PID', `${old.pid}`, '/T', '/F'], { stdio: 'ignore', windowsHide: true }); } catch {}      // with everything it was running
-      try { forget(folder); } catch {}
+      forget(folder, number, old.pid);
     }
     if (problem) onTrouble(problem);
   }
@@ -83,8 +92,9 @@ function startChat({ personality, hands, before, folder, onStep, onReply, onTrou
     delete env.ANTHROPIC_API_KEY;
     delete env.ANTHROPIC_AUTH_TOKEN;
 
+    number = randomUUID();
     const child = claude = spawn(program, ['-p', '--verbose', '--input-format', 'stream-json', '--output-format', 'stream-json',
-      '--system-prompt', personality, '--model', MODEL, '--effort', 'low', '--no-session-persistence', '--strict-mcp-config',
+      '--system-prompt', personality, '--model', MODEL, '--effort', 'low', '--no-session-persistence', '--session-id', number, '--strict-mcp-config',
       ...door ? ['--restricted', '--setting-sources', '', '--mcp-config', door.config, ...hands.options] : ['--safe-mode', '--tools', ''],
     ], { cwd: folder, env, windowsHide: true });
 
@@ -147,9 +157,9 @@ function startChat({ personality, hands, before, folder, onStep, onReply, onTrou
 
   ready();
   return {
-    async ask(text) {
+    async ask(text, pasted) {
       busy = true;
-      hands?.heard(text);
+      hands?.heard(text, pasted);
       await ready();
       if (!claude || !busy) return;
       // What he remembers goes in here, and not on Claude's command line, which other programs could read.

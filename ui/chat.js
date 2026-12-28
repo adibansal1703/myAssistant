@@ -11,6 +11,7 @@ const smile = document.getElementById('smile');
 const stop = document.getElementById('stop');
 const cards = new Map();      // the questions that wait for your answer
 let thinking = null;          // the bubble that shows what he is doing. Always the last one
+let pasted = false;           // is a text from somewhere else in your message?
 
 function make(tag, className, text) {
   const node = document.createElement(tag);
@@ -45,7 +46,14 @@ form.addEventListener('submit', e => {
   add('me', text);
   what.value = '';
   work(true);
-  teddy.send('chat', text);
+  teddy.send('chat', { text, pasted });
+  pasted = false;
+});
+
+// A text from somewhere else could hold a trick, so he is more careful after you paste one. Just an address is fine.
+const ADDRESS = /^\s*(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(:\d+)?([/?#]\S*)?\s*$/i;
+what.addEventListener('beforeinput', ({ inputType, data }) => {
+  if (/^insertFrom(Paste|Drop)/.test(inputType) && !ADDRESS.test(data)) pasted = true;
 });
 
 stop.addEventListener('click', () => { teddy.send('stop'); what.focus(); });
