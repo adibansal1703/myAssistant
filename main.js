@@ -55,9 +55,6 @@ const DEFAULTS = {
   name: null,                 // what he calls you. null: he hasn't asked yet
   x: null, y: null,           // where his feet are
   onTaskbar: true,            // he keeps sitting on the taskbar if it moves
-  reactToApps: true,
-  hideWhenSharing: true,
-  remember: true,             // he may write down things from your chats
   helping: true,              // he may look at your screen and do things for you, when you ask in the chat
   napAfterMinutes: 4,
   alarms: [],                 // { id, what, at, days }, see alarms.js
@@ -81,19 +78,12 @@ function saveSettings() {
 
 /* ---------- The files you can change ---------- */
 
-// The installed Teddy carries lines.txt and personality.txt inside the app, where nobody can edit them. When you want
-// to change one, you get your own copy in %APPDATA%\Teddy, and he uses that from then on. With npm start he uses the
-// ones in this folder.
+// The installed Teddy carries lines.txt and personality.txt inside the app, where nobody can edit them. To change one,
+// put your own copy in %APPDATA%\Teddy, and he uses that from then on. With npm start he uses the ones in this folder.
 const original = name => path.join(__dirname, name);
 const yours = name => path.join(app.isPackaged ? app.getPath('userData') : __dirname, name);
 const inUse = name => fs.existsSync(yours(name)) ? yours(name) : original(name);
 const memoryFile = () => path.join(app.getPath('userData'), 'memory.txt');
-
-const openFile = file => shell.openPath(file).then(problem => { if (problem) logError(new Error(problem)); });
-function edit(name) {
-  if (!fs.existsSync(yours(name))) fs.writeFileSync(yours(name), fs.readFileSync(original(name)));
-  openFile(yours(name));
-}
 
 /* ---------- lines.txt: everything he can say ---------- */
 
@@ -186,7 +176,6 @@ function createTeddy() {
     type: 'toolbar', focusable: false, webPreferences: PAGE });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true);
-  win.setContentProtection(settings.hideWhenSharing);
   win.webContents.on('will-navigate', event => event.preventDefault());   // e.g. a file dropped on him
   win.webContents.on('render-process-gone', () => setTimeout(() => win.reload(), 3 * SECOND));
   win.loadFile(path.join(__dirname, 'ui', 'index.html'));
@@ -200,7 +189,6 @@ function setHidden(value) {
   for (const w of myWindows()) {
     w.showInactive();
     w.setAlwaysOnTop(true, 'screen-saver');
-    w.setContentProtection(settings.hideWhenSharing);
   }
   place();
 }
@@ -214,7 +202,6 @@ function openBeside(page, title, width, height, query = {}) {
     x: Math.round(left >= workArea.x ? left : settings.x + beside),
     y: Math.round(clamp(settings.y - height, workArea.y, workArea.y + workArea.height - height)) });
   window.setAlwaysOnTop(true, 'screen-saver');
-  window.setContentProtection(settings.hideWhenSharing);
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.once('ready-to-show', () => { if (!hidden) window.show(); });      // unless you hid him while it was loading
   window.loadFile(path.join(__dirname, 'ui', page), { query });
@@ -416,7 +403,7 @@ async function lookAtScreen() {
     }
     return seen;
   } finally {
-    myWindows().forEach(w => w.setContentProtection(settings.hideWhenSharing));
+    myWindows().forEach(w => w.setContentProtection(false));
   }
 }
 
@@ -446,7 +433,7 @@ function openChat() {
   if (napping) setNap(false);
   const { helping } = settings;
   const folders = helping ? yourFolders() : [];
-  const personality = [fs.readFileSync(inUse('personality.txt'), 'utf8').trim(), settings.remember ? memory.RULES : memory.FORGETFUL,
+  const personality = [fs.readFileSync(inUse('personality.txt'), 'utf8').trim(), memory.RULES,
     helping ? hands.RULES : hands.TALK_ONLY, 'Every message from {name} starts with the time it was sent.'].join('\n\n')
     .replaceAll('{folders}', () => folders.join(', ')).replaceAll('{name}', () => settings.name || 'your friend');
 
@@ -467,13 +454,13 @@ function openChat() {
   chat.claude = startChat({
     personality,
     hands: helping ? hands.giveHands({ ...computer, folders, ask }) : null,
-    before: first => `${first && settings.remember && orLog(() => memory.recall(memoryFile())) || ''}[${
+    before: first => `${first && orLog(() => memory.recall(memoryFile())) || ''}[${
       new Date().toLocaleString([], { dateStyle: 'full', timeStyle: 'short' })}] `,
     folder: app.getPath('userData'),
     onStep: step => show('step', step),
     onReply: (answer, more) => {
       const { text, notes } = memory.split(answer);
-      show('reply', { text, more, notes: settings.remember && orLog(() => memory.save(memoryFile(), notes)) || [] });
+      show('reply', { text, more, notes: orLog(() => memory.save(memoryFile(), notes)) || [] });
       send('talk', text.length);
     },
     onTrouble: text => show('reply', { text, trouble: true }),
@@ -514,17 +501,15 @@ async function speakUp() {
   const now = Date.now();
   if (hidden || napping || chat || now - lastSpoke < GAP || now < nextLook) return;
 
-  if (settings.reactToApps) {
-    const title = await frontWindowTitle();
-    const { when } = readLines();
-    lookWait = title === front.title ? Math.min(lookWait * 2, 20 * SECOND) : 5 * SECOND;
-    nextLook = now + lookWait;
-    const section = when.find(w => w.words.some(word => title.includes(word)))?.section ?? null;
-    front = { title, section, since: section === front.section ? front.since : now };
-    if (isCall(title)) return;
-  }
+  const title = await frontWindowTitle();
+  const { when } = readLines();
+  lookWait = title === front.title ? Math.min(lookWait * 2, 20 * SECOND) : 5 * SECOND;
+  nextLook = now + lookWait;
+  const section = when.find(w => w.words.some(word => title.includes(word)))?.section ?? null;
+  front = { title, section, since: section === front.section ? front.since : now };
+  if (isCall(title)) return;
 
-  if (settings.reactToApps && front.section && now - front.since >= 5 * SECOND) {
+  if (front.section && now - front.since >= 5 * SECOND) {
     say(front.section, { every: 45 * MINUTE });      // the wait means flicking through tabs doesn't set him off
   }
   if (now > nextChat) {
@@ -562,7 +547,7 @@ function tick() {
 
 // You're using the computer again. If you were sitting in a call all along, he stays quiet.
 async function welcomeBack(gone) {
-  if (hidden || settings.reactToApps && isCall(await frontWindowTitle())) return;
+  if (hidden || isCall(await frontWindowTitle())) return;
   if (gone > 3 * HOUR) greet();
   else say('back', { asked: true, wave: true });
 }
@@ -570,10 +555,6 @@ async function welcomeBack(gone) {
 /* ---------- The right-click menu ---------- */
 
 function buildMenu() {
-  const toggle = (label, key, after = () => {}) => ({
-    label, type: 'checkbox', checked: settings[key],
-    click: item => { settings[key] = item.checked; saveSettings(); after(); },
-  });
   const set = settings.alarms.map(alarm => ({
     label: `${alarms.when(alarm)}: ${alarm.what}`.replaceAll('&', '&&'),
     submenu: [{ label: 'Turn it off', click: () => removeAlarm(alarm.id) }],
@@ -582,18 +563,12 @@ function buildMenu() {
     { label: 'Chat with me…', click: openChat },
     ...(set.length ? [{ label: 'My alarms', submenu: set }] : []),
     { type: 'separator' },
-    toggle('Do things for me when I ask', 'helping', () => chat?.window.close()),      // the next chat starts with the new rules
-    toggle('Comment on the app I\'m using', 'reactToApps'),
-    toggle('Remember things from our chats', 'remember'),
-    toggle('Invisible in screen sharing and screenshots', 'hideWhenSharing',
-      () => myWindows().forEach(w => w.setContentProtection(settings.hideWhenSharing))),
+    { label: 'Do things for me when I ask', type: 'checkbox', checked: settings.helping, click: item => {
+      settings.helping = item.checked;
+      saveSettings();
+      chat?.window.close();      // the next chat starts with the new rules
+    } },
     { type: 'separator' },
-    { label: 'Change him', submenu: [
-      { label: 'What he calls me…', click: askName },
-      { label: 'What he says…', click: () => edit('lines.txt') },
-      { label: 'Who he is in the chat…', click: () => edit('personality.txt') },
-      { label: 'What he remembers about me…', click: () => openFile(memory.ensure(memoryFile())) },
-    ] },
     { label: hidden ? 'Show him' : 'Hide him', ...(hotkeyWorks && { accelerator: HOTKEY, registerAccelerator: false }), click: () => setHidden(!hidden) },
     { label: 'Quit', click: () => app.quit() },
   ]);

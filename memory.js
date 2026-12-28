@@ -20,7 +20,7 @@ const TOP = `# What Teddy remembers about you from your chats. Change it however
 #   Lines that start with # are notes for you. He skips them.
 `;
 
-// Added to personality.txt while he may remember things.
+// Added to personality.txt.
 const RULES = `Your memory:
 - You forget the conversation when the chat closes, except for what you write down. The list of what you wrote down in earlier chats comes with {name}'s first message.
 - When {name} tells you something about themselves that will still matter in a later chat, write it down. Think of people and pets, work or study, plans with a date, what they like, or how they want you to be. End your reply with a note on its own line, like this:
@@ -31,9 +31,6 @@ const RULES = `Your memory:
 - Never write down passwords, card or bank details, or ID numbers, even if {name} asks. Write down health, money or other very private matters only if {name} asks you to.
 - {name} sees your notes in small print under your reply, so there is no need to announce them. They don't count towards the length of your reply.
 - Bring up what you remember only when it fits, the way a friend would.`;
-
-// Added instead when he may not.
-const FORGETFUL = 'You forget the conversation when the chat closes. You have no memory of earlier chats.';
 
 const tidy = text => text.replace(/\s+/g, ' ').replace(/^[\s\-•*#]+/, '').trim().slice(0, LONGEST);
 const key = text => tidy(text).toLowerCase().replace(/[.!]+$/, '');      // "Likes tea." is the same as "likes tea"
@@ -78,10 +75,4 @@ function save(file, notes) {
   return changes;
 }
 
-// Makes sure there is a list to open, even if he hasn't written anything down yet.
-function ensure(file) {
-  if (!fs.existsSync(file)) write(file, read(file));
-  return file;
-}
-
-module.exports = { RULES, FORGETFUL, recall, split, save, ensure };
+module.exports = { RULES, recall, split, save };

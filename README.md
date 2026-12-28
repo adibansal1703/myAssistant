@@ -25,7 +25,7 @@ your changes and what he remembers.
 | Click him | Hops, giggles and says something |
 | Stroke his head with the mouse | Pushes up his sunglasses, holds his cheeks and wiggles his feet |
 | Drag him | Moves. Drop him near the taskbar and he sits on it |
-| Right-click him | Shows his menu: chat, settings and ways to change him |
+| Right-click him | Shows his menu |
 | Press Ctrl+Alt+T | Hides, together with the chat, or comes back |
 
 He naps when you're away for 4 minutes.
@@ -49,23 +49,20 @@ When you tell him something worth keeping, like an exam date or your cat's name,
 print under his answer: "Remembered: Has a cat named Miso". The next time you chat, he knows.
 
 - Ask him to forget something, and he takes it off his list.
-- To see or change the whole list, right-click him and choose Change him > What he remembers about me.
 - He is told never to write down passwords, bank details or ID numbers. Still, better not to tell him any.
-- The list is a file on your computer, `%APPDATA%\Teddy\memory.txt`. It goes to Claude with your first message in a chat.
-- If you don't want this, untick "Remember things from our chats" in his menu.
+- The list is a file on your computer, `%APPDATA%\Teddy\memory.txt`. Open it to see or change the whole list. It goes to
+  Claude with your first message in a chat.
 
 ## Change him
 
-Right-click him and choose "Change him":
+What he says is in `lines.txt`, and who he is in the chat is in `personality.txt`. To change one, put your own copy in
+`%APPDATA%\Teddy`. The originals are in this project.
 
-- **What he calls me**: your name.
-- **What he says**: opens `lines.txt`. One line is one thing he can say. You can also teach him new apps and websites
-  there. He picks up your changes when you save.
-- **Who he is in the chat**: opens `personality.txt`. Open the chat again to meet the new him.
-- **What he remembers about me**: opens his list.
+- **`lines.txt`**: one line is one thing he can say. You can also teach him new apps and websites there. He picks up your
+  changes when you save.
+- **`personality.txt`**: open the chat again to meet the new him.
 
-Once you've changed `lines.txt` or `personality.txt`, he keeps using your copy, also after an update. Your copies are in
-`%APPDATA%\Teddy`. Delete one to get the original back.
+He keeps using your copy, also after an update. Delete it to get the original back.
 
 ## Start and stop
 
@@ -75,15 +72,13 @@ To stop him, right-click him and choose Quit. To start him again, open Teddy fro
 
 - Where the mouse is, and how long ago you last used the mouse or keyboard. Not which keys you press.
 - The title of the window in front, to pick a comment and to stay quiet during calls. He never saves it.
-  Turn this off with "Comment on the app I'm using" in his menu. Then he can't tell when you're in a call.
 - Your screen, only when you ask him about it in the chat. The picture goes to Claude and is never saved.
 
 Only the chat uses the internet. His settings and alarms are in `%APPDATA%\Teddy\settings.json`.
 
 ## Good to know
 
-- He doesn't show up in screenshots or screen sharing. To change that, untick
-  "Invisible in screen sharing and screenshots" in his menu.
+- He shows up in screenshots and screen sharing, and so does the chat. Press Ctrl+Alt+T to hide them first.
 - If something goes wrong, he notes it in `%APPDATA%\Teddy\errors.log`.
 
 ## Remove him
