@@ -5,22 +5,21 @@
 // Private by design:
 //  - His windows can't use the internet: web requests are blocked below.
 //  - The one exception is the chat, which you open yourself. What you type there goes to Claude (see claude.js).
-//  - Settings are saved in %APPDATA%\Teddy, which OneDrive doesn't copy.
+//  - Settings, and what he remembers from your chats, are saved in %APPDATA%\Teddy, which OneDrive doesn't copy.
 //  - Window titles are only compared with the words in lines.txt. They are never saved.
 
 const { app, BaseWindow, BrowserWindow, Menu, Tray, desktopCapturer, globalShortcut, ipcMain,
-  powerMonitor, screen, session } = require('electron');
+  powerMonitor, screen, session, shell } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { startChat } = require('./claude');
+const memory = require('./memory');
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 
 const HOTKEY = 'Control+Alt+T';
-const LINES_FILE = path.join(__dirname, 'lines.txt');
-const PERSONALITY_FILE = path.join(__dirname, 'personality.txt');
 const ICON = path.join(__dirname, 'assets', 'teddy.ico');
 
 // A multiple of 4, so it stays whole pixels when Windows scales the screen to 125% or 150%.
@@ -40,25 +39,26 @@ function logError(error) {
   fs.appendFileSync(path.join(app.getPath('userData'), 'errors.log'), `${new Date().toLocaleString()}  ${error.stack}\n\n`);
 }
 process.on('uncaughtException', logError);
+const orLog = action => { try { return action(); } catch (error) { logError(error); } };      // for things he can do without
 
 /* ---------- Settings ---------- */
 
 const DEFAULTS = {
+  name: null,                 // what he calls you. null: he hasn't asked yet
   x: null, y: null,           // where his feet are
   onTaskbar: true,            // he keeps sitting on the taskbar if it moves
   reactToApps: true,
   hideWhenSharing: true,
+  remember: true,             // he may write down things from your chats
   napAfterMinutes: 4,
 };
 let settings;
-let firstRun = false;
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 
 function loadSettings() {
   try {
     settings = { ...DEFAULTS, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) };
-  } catch (error) {
-    firstRun = error.code === 'ENOENT';
+  } catch {
     settings = { ...DEFAULTS };
   }
 }
@@ -69,20 +69,37 @@ function saveSettings() {
   fs.renameSync(`${file}.new`, file);      // swap in one step, so a crash can't leave half a file
 }
 
+/* ---------- The files you can change ---------- */
+
+// The installed Teddy carries lines.txt and personality.txt inside the app, where nobody can edit them. When you want
+// to change one, you get your own copy in %APPDATA%\Teddy, and he uses that from then on. With npm start he uses the
+// ones in this folder.
+const original = name => path.join(__dirname, name);
+const yours = name => path.join(app.isPackaged ? app.getPath('userData') : __dirname, name);
+const inUse = name => fs.existsSync(yours(name)) ? yours(name) : original(name);
+const memoryFile = () => path.join(app.getPath('userData'), 'memory.txt');
+
+const openFile = file => shell.openPath(file).then(problem => { if (problem) logError(new Error(problem)); });
+function edit(name) {
+  if (!fs.existsSync(yours(name))) fs.writeFileSync(yours(name), fs.readFileSync(original(name)));
+  openFile(yours(name));
+}
+
 /* ---------- lines.txt: everything he can say ---------- */
 
 let lines = { changed: 0, say: new Map(), when: [], quiet: [] };
 const lastSaid = new Map();
 
 function readLines() {
+  const file = inUse('lines.txt');
   let changed;
-  try { changed = fs.statSync(LINES_FILE).mtimeMs; } catch { return lines; }
+  try { changed = fs.statSync(file).mtimeMs; } catch { return lines; }
   if (changed === lines.changed) return lines;
 
   const next = { changed, say: new Map(), when: [], quiet: [] };
   const words = text => text.split(',').map(w => w.trim().toLowerCase()).filter(Boolean);
   let section = null;
-  for (const raw of fs.readFileSync(LINES_FILE, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)) {
+  for (const raw of fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/)) {
     const line = raw.trim();
     if (!line || line.startsWith('#')) continue;
     const title = line.match(/^\[(.+)\]$/)?.[1].trim().toLowerCase();
@@ -102,17 +119,12 @@ function lineFrom(section) {
   const line = pick(fresh.length ? fresh : choices);
   if (!line) return null;
   lastSaid.set(section, line);
-  return withName(line);
-}
-
-function withName(line) {
-  const name = readLines().say.get('my name')?.[0];
-  return name ? line.replaceAll('{name}', name) : line.replace(/,? ?\{name\}/g, '');
+  return settings.name ? line.replaceAll('{name}', () => settings.name) : line.replace(/,? ?\{name\}/g, '');
 }
 
 /* ---------- His window ---------- */
 
-let win, chat, tray;
+let win, chat, naming, tray;
 let napping = false;
 let hidden = false;
 let menuOpen = false;
@@ -120,7 +132,7 @@ let grabbed = null;
 let hotkeyWorks = false;
 
 const send = (name, data) => { if (win && !win.isDestroyed()) win.webContents.send(name, data); };
-const myWindows = () => [win, chat?.window].filter(Boolean);      // him, and the chat while it's open
+const myWindows = () => [win, chat?.window, naming].filter(Boolean);      // him, and the little windows that are open
 
 const PAGE = { preload: path.join(__dirname, 'preload.js'), spellcheck: false };
 const FLOATING = { frame: false, transparent: true, hasShadow: false, thickFrame: false, resizable: false,
@@ -180,6 +192,22 @@ function setHidden(value) {
     w.setContentProtection(settings.hideWhenSharing);
   }
   place();
+}
+
+// A little window beside him: on his left, or on his right when there is no room.
+function openBeside(page, title, width, height, query = {}) {
+  const beside = HEIGHT * SHAPE / 2 + 12;
+  const { workArea } = screenUnderHim();
+  const left = settings.x - beside - width;
+  const window = new BrowserWindow({ ...FLOATING, width, height, title, icon: ICON, webPreferences: PAGE,
+    x: Math.round(left >= workArea.x ? left : settings.x + beside),
+    y: Math.round(clamp(settings.y - height, workArea.y, workArea.y + workArea.height - height)) });
+  window.setAlwaysOnTop(true, 'screen-saver');
+  window.setContentProtection(settings.hideWhenSharing);
+  window.webContents.on('will-navigate', event => event.preventDefault());
+  window.once('ready-to-show', () => { if (!hidden) window.show(); });      // unless you hid him while it was loading
+  window.loadFile(path.join(__dirname, 'ui', page), { query });
+  return window;
 }
 
 function setNap(on) {
@@ -275,35 +303,48 @@ ipcMain.on('poke', from(() => {
 }));
 ipcMain.on('petted', from(() => say('petted', { asked: true, every: 25 * SECOND })));
 
+/* ---------- What he calls you ---------- */
+
+function askName() {
+  if (hidden) setHidden(false);
+  if (naming) return naming.focus();
+  naming = openBeside('name.html', 'What should Teddy call you?', 264, 100, { name: settings.name ?? '' });
+  naming.on('closed', () => { naming = null; });
+}
+
+ipcMain.on('name', (event, answer) => {
+  if (event.sender !== naming?.webContents) return;
+  const answered = typeof answer === 'string', firstTime = settings.name === null;
+  if (answered) settings.name = answer.replace(/\s+/g, ' ').trim().slice(0, 40);
+  else settings.name ??= '';      // you closed it without an answer. That's fine, and he won't ask again
+  saveSettings();
+  naming.close();
+  if (firstTime) say('first hello', { asked: true, wave: true });
+  else if (answered) greet();
+});
+
 /* ---------- Chatting with Claude ---------- */
 
 function openChat() {
   if (hidden) setHidden(false);      // first, so a chat that hid with him is back on screen too
   if (chat) return chat.window.focus();
   if (napping) setNap(false);
-  const size = { width: 264, height: 290 };
-  const beside = HEIGHT * SHAPE / 2 + 12;
-  const { workArea } = screenUnderHim();
-  const left = settings.x - beside - size.width;      // on his left, or on his right when there is no room
-  const window = new BrowserWindow({ ...FLOATING, ...size, title: 'Chat with Teddy', icon: ICON, webPreferences: PAGE,
-    x: Math.round(left >= workArea.x ? left : settings.x + beside),
-    y: Math.round(clamp(settings.y - size.height, workArea.y, workArea.y + workArea.height - size.height)) });
-  window.setAlwaysOnTop(true, 'screen-saver');
-  window.setContentProtection(settings.hideWhenSharing);
-  window.webContents.on('will-navigate', event => event.preventDefault());
-  window.once('ready-to-show', () => { if (!hidden) window.show(); });      // unless you hid him while it was loading
-  window.loadFile(path.join(__dirname, 'ui', 'chat.html'));
-  const show = (text, trouble) => {
-    if (!window.isDestroyed()) window.webContents.send('reply', { text, trouble });
-    if (!trouble) send('talk', text.length);
-  };
   const now = new Date().toLocaleString([], { dateStyle: 'full', timeStyle: 'short' });
+  const personality = [fs.readFileSync(inUse('personality.txt'), 'utf8').trim(), settings.remember ? memory.RULES : memory.FORGETFUL,
+    `This chat was opened on ${now}.`].join('\n\n').replaceAll('{name}', () => settings.name || 'your friend');
+  const window = openBeside('chat.html', 'Chat with Teddy', 264, 290);
+  const show = reply => { if (!window.isDestroyed()) window.webContents.send('reply', reply); };
   chat = { window, claude: null };
   chat.claude = startChat({
-    personality: `${withName(fs.readFileSync(PERSONALITY_FILE, 'utf8'))}\nThis chat was opened on ${now}.`,
+    personality,
+    opening: () => settings.remember && orLog(() => memory.recall(memoryFile())) || '',
     folder: app.getPath('userData'),
-    onReply: text => show(text, false),
-    onTrouble: text => show(text, true),
+    onReply: answer => {
+      const { text, notes } = memory.split(answer);
+      show({ text, notes: settings.remember && orLog(() => memory.save(memoryFile(), notes)) || [] });
+      send('talk', text.length);
+    },
+    onTrouble: text => show({ text, trouble: true }),
   });
   window.on('closed', () => { chat.claude.close(); chat = null; });
 }
@@ -398,9 +439,16 @@ function buildMenu() {
     { label: 'Chat with me…', click: openChat },
     { type: 'separator' },
     toggle('Comment on the app I\'m using', 'reactToApps'),
+    toggle('Remember things from our chats', 'remember'),
     toggle('Invisible in screen sharing and screenshots', 'hideWhenSharing',
       () => myWindows().forEach(w => w.setContentProtection(settings.hideWhenSharing))),
     { type: 'separator' },
+    { label: 'Change him', submenu: [
+      { label: 'What he calls me…', click: askName },
+      { label: 'What he says…', click: () => edit('lines.txt') },
+      { label: 'Who he is in the chat…', click: () => edit('personality.txt') },
+      { label: 'What he remembers about me…', click: () => openFile(memory.ensure(memoryFile())) },
+    ] },
     { label: hidden ? 'Show him' : 'Hide him', ...(hotkeyWorks && { accelerator: HOTKEY, registerAccelerator: false }), click: () => setHidden(!hidden) },
     { label: 'Quit', click: () => app.quit() },
   ]);
@@ -419,9 +467,10 @@ ipcMain.on('menu', from(openMenu));
 
 /* ---------- Start ---------- */
 
-// He always starts when you sign in. If you switch him off in Windows' own list of startup apps, he respects that.
+// The installed Teddy starts when you sign in. If you switch him off in Windows' own list of startup apps, he respects that.
 function startWithWindows() {
-  const me = { name: 'Teddy', path: process.execPath, args: [__dirname] };      // Electron adds the quotes itself
+  if (!app.isPackaged) return;      // a copy you run with npm start doesn't take his place
+  const me = { name: 'Teddy', path: process.execPath };
   const listed = app.getLoginItemSettings(me).launchItems.some(item => item.name === me.name);
   if (!listed) app.setLoginItemSettings({ ...me, openAtLogin: true });
 }
@@ -444,9 +493,8 @@ function start() {
     setInterval(tick, SECOND);
     setInterval(() => speakUp().catch(logError), 5 * SECOND);
     setTimeout(() => {
-      if (!firstRun) return greet();
-      saveSettings();
-      say('first hello', { asked: true, wave: true });
+      if (settings.name === null) askName();      // the very first time. His hello comes after your answer
+      else greet();
     }, 900);
   });
 
@@ -467,5 +515,6 @@ if (app.requestSingleInstanceLock()) {
   app.on('second-instance', () => { if (win) { setHidden(false); setNap(false); greet(); } });
   app.whenReady().then(start);
 } else {
-  app.quit();      // he is already running
+  console.log('Teddy is already running. To start this one instead, right-click him, choose Quit, and try again.');
+  app.quit();
 }

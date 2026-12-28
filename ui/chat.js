@@ -31,11 +31,12 @@ form.addEventListener('submit', e => {
   teddy.send('chat', text);
 });
 
-teddy.on('reply', ({ text, trouble }) => {
+teddy.on('reply', ({ text, trouble, notes = [] }) => {
   thinking?.remove();
   thinking = null;
   send.disabled = false;
   add(trouble ? 'trouble' : 'teddy', text);
+  for (const { what, fact } of notes) add('note', `${what === 'remember' ? 'Remembered' : 'Forgot'}: ${fact}`);
 });
 
 /* ---------- Emojis ---------- */

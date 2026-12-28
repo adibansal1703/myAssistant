@@ -1,14 +1,42 @@
 {
   "name": "teddy",
   "productName": "Teddy",
-  "version": "1.0.0",
-  "description": "A small teddy bear that lives on my desktop. Personal use only.",
+  "version": "1.1.0",
+  "description": "A small teddy bear who lives on your desktop. Personal use only.",
+  "author": "Teddy",
   "private": true,
   "main": "main.js",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "installer": "set ELECTRON_BUILDER_COMPRESSION_LEVEL=5&& electron-builder --win"
   },
   "devDependencies": {
-    "electron": "45.8.2"
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "personal.teddy",
+    "npmRebuild": false,
+    "files": [
+      "*.js",
+      "lines.txt",
+      "personality.txt",
+      "ui",
+      "assets/teddy.ico"
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "assets/teddy.ico"
+    },
+    "nsis": {
+      "artifactName": "Teddy-Setup.${ext}",
+      "createDesktopShortcut": false,
+      "differentialPackage": false,
+      "include": "assets/uninstall.nsh"
+    },
+    "publish": null
   }
 }

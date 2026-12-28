@@ -1,3 +1,5 @@
 node_modules/
+# the installer, made by npm run installer
+dist/
 # made for this computer only
 Teddy.lnk

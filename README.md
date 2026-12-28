@@ -7,19 +7,16 @@ and chats with you through Claude if you like.
 
 ## Get him
 
-You need Windows, [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org).
+1. Download [Teddy-Setup.exe](https://github.com/adibansal1703/myAssistant/releases/latest/download/Teddy-Setup.exe)
+   and open it.
+2. Windows may say "Windows protected your PC", because the installer isn't signed. Choose **More info**, then
+   **Run anyway**.
+3. Teddy appears and asks what he should call you. The very first time, that can take half a minute.
 
-```
-git clone https://github.com/adibansal1703/myAssistant.git
-cd myAssistant
-npm install
-npm start
-```
+From then on, he starts by himself whenever you sign in to Windows. He needs Windows 10 or 11.
 
-The first start takes a minute, because it downloads Electron, the toolkit he is built with.
-
-Then open `lines.txt` and put your own name under `[my name]`, so he greets you and not me.
-From then on, he starts by himself whenever you sign in to Windows.
+He doesn't update himself. When there is a new version, download and open it the same way. He keeps his settings,
+your changes and what he remembers.
 
 ## Being with him
 
@@ -28,8 +25,8 @@ From then on, he starts by himself whenever you sign in to Windows.
 | Click him | Hops, giggles and says something |
 | Stroke his head with the mouse | Pushes up his sunglasses, holds his cheeks and wiggles his feet |
 | Drag him | Moves. Drop him near the taskbar and he sits on it |
-| Right-click him | Shows his menu: chat and settings |
-| Press Ctrl+Alt+T | Hides, or comes back |
+| Right-click him | Shows his menu: chat, settings and ways to change him |
+| Press Ctrl+Alt+T | Hides, together with the chat, or comes back |
 
 He naps when you're away for 4 minutes.
 
@@ -39,20 +36,38 @@ Right-click him and choose "Chat with me". He answers through [Claude Code](http
 Claude plan, so you need Claude Code installed and signed in. Chats count towards your plan's usage. If an Anthropic API
 key is set on your computer, he ignores it, so he never bills it.
 
-- What you type in the chat goes to Claude, along with `personality.txt` and the name he calls you. Nothing else does.
+- What you type in the chat goes to Claude, along with `personality.txt`, the name he calls you and what he remembers
+  about you. Nothing else does.
 - He can only talk. He can't open files, see your screen or do things on your computer.
-- The chat isn't saved on your computer. He forgets it when you close the window.
+- The chat itself isn't saved on your computer. When you close the window, he only keeps what he wrote down.
 
-To change who he is in the chat, edit `personality.txt`, then open the chat again.
+## What he remembers
+
+When you tell him something worth keeping, like an exam date or your cat's name, he writes it down. You see it in small
+print under his answer: "Remembered: Has a cat named Miso". The next time you chat, he knows.
+
+- Ask him to forget something, and he takes it off his list.
+- To see or change the whole list, right-click him and choose Change him > What he remembers about me.
+- He is told never to write down passwords, bank details or ID numbers. Still, better not to tell him any.
+- The list is a file on your computer, `%APPDATA%\Teddy\memory.txt`. It goes to Claude with your first message in a chat.
+- If you don't want this, untick "Remember things from our chats" in his menu.
+
+## Change him
+
+Right-click him and choose "Change him":
+
+- **What he calls me**: your name.
+- **What he says**: opens `lines.txt`. One line is one thing he can say. You can also teach him new apps and websites
+  there. He picks up your changes when you save.
+- **Who he is in the chat**: opens `personality.txt`. Open the chat again to meet the new him.
+- **What he remembers about me**: opens his list.
+
+Once you've changed `lines.txt` or `personality.txt`, he keeps using your copy, also after an update. Your copies are in
+`%APPDATA%\Teddy`. Delete one to get the original back.
 
 ## Start and stop
 
-To stop him, right-click him and choose Quit. To start him again, run `npm start` in this folder.
-
-## Change what he says
-
-Open `lines.txt`. One line is one thing he can say.
-The name he calls you is at the top. You can also teach him new apps and websites there.
+To stop him, right-click him and choose Quit. To start him again, open Teddy from the Start menu.
 
 ## What he can see
 
@@ -66,21 +81,39 @@ Only the chat uses the internet. His settings are in `%APPDATA%\Teddy\settings.j
 
 - He doesn't show up in screenshots or screen sharing. To change that, untick
   "Invisible in screen sharing and screenshots" in his menu.
-- Task Manager calls him "Electron". That's the free toolkit he is built with.
 - If something goes wrong, he notes it in `%APPDATA%\Teddy\errors.log`.
 
 ## Remove him
 
-1. Right-click him and choose Quit.
-2. In Windows Settings, open Apps > Startup and switch off Electron or Teddy, so Windows stops looking for him.
-3. Delete this folder, and the folder `%APPDATA%\Teddy`.
+In Windows Settings, open Apps > Installed apps, find Teddy and choose Uninstall. He asks if you also want to delete what
+he remembers, your changes and his settings. If you say no, they stay in `%APPDATA%\Teddy`.
 
-## The files
+## Work on him
+
+You need [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org).
+
+```
+git clone https://github.com/adibansal1703/myAssistant.git
+cd myAssistant
+npm install
+npm start
+```
+
+The first start takes a minute, because it downloads Electron, the toolkit he is built with.
+
+- Only one Teddy can run at a time, so quit the other one first.
+- With `npm start` he uses the `lines.txt` and `personality.txt` in this folder. His settings and memory are the same
+  ones the installed Teddy uses.
+- Started like this, he doesn't start with Windows, and Task Manager calls him "Electron".
+- `npm run installer` makes the installer, `dist/Teddy-Setup.exe`. Raise the version in `package.json` first.
+
+The files:
 
 - `lines.txt`: everything he says
-- `assets/`: his icon and the picture above
+- `personality.txt`: who he is when he chats
 - `main.js`: his brain (when he talks, chats and naps)
 - `claude.js`: how he chats through Claude Code
-- `personality.txt`: who he is when he chats
-- `ui/`: his body (the drawing, how he moves, the speech bubble and the chat window)
+- `memory.js`: how he remembers things between chats
+- `ui/`: his body (the drawing, how he moves, the speech bubble and the little windows)
 - `preload.js`: the small bridge between the two
+- `assets/`: his icon, the picture above, and what happens when someone uninstalls him

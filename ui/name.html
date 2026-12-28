@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<title>What should Teddy call you?</title>
+<link rel="stylesheet" href="chat.css">
+</head>
+<body>
+<form id="form">
+  <header>What should I call you? <button type="button" id="close" aria-label="Close">✕</button></header>
+  <div class="row">
+    <input id="what" type="text" maxlength="40" autocomplete="off" placeholder="Your name" aria-label="Your name" autofocus>
+    <button type="submit">OK</button>
+  </div>
+</form>
+<script src="name.js"></script>
+</body>
+</html>

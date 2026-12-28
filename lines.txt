@@ -5,10 +5,6 @@
 #   {name} becomes your name.
 #   Lines that start with # are notes for you. He skips them.
 
-[my name]
-Aditi
-
-
 # ----- The very first time he starts -----
 
 [first hello]

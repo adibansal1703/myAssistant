@@ -55,6 +55,7 @@ header { display: flex; justify-content: space-between; align-items: center; fon
 #log .teddy { align-self: flex-start; background: var(--cream); border-bottom-left-radius: 4px; }
 #log .me { align-self: flex-end; color: #fff; background: var(--teal); border-bottom-right-radius: 4px; }
 #log .trouble { align-self: flex-start; background: #FBE3E0; }
+#log .note { max-width: 100%; padding: 0 9px; font-size: 11px; color: #7A6353; }
 
 #emojis:not([hidden]) { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px; }
 #emojis button { padding: 2px 0 3px; font-size: 16px; background: none; }
