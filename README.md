@@ -39,7 +39,8 @@ key is set on your computer, he ignores it, so he never bills it.
 - What you type in the chat goes to Claude, along with `personality.txt`, the name he calls you and what he remembers
   about you. So does what he looks at or reads to do what you ask.
 - He can do things for you when you ask: look at your screen, set alarms, search the web, open apps, websites and files,
-  and work with your files. Before he changes anything on your computer, he shows you the exact step and waits for your yes.
+  and work with your files. Before he changes anything or runs a command on your computer, he shows you the exact step and
+  waits for your yes.
 - Files with passwords or keys in them stay closed, such as `passwords.txt`, `.env` and `*.pem`. He goes by the name of the
   file, so he can't know about a password in a file with an ordinary name.
 - Once he has read a web page, a file or your screen, he asks before he opens an address you didn't type yourself. That way

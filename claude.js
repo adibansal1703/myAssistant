@@ -7,7 +7,7 @@
 //  - Your own Claude Code settings, plugins and instructions are left out.
 //  - The conversation is never saved on this computer.
 
-const { execFile, spawn } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -27,6 +27,17 @@ function findClaude() {
     if (target && fs.existsSync(path.join(folder, target))) return path.join(folder, target);
   }
   return null;
+}
+
+// The conversation isn't saved. But Claude Code puts a very long result of a step in a file and leaves it there, in a folder
+// for each chat. This takes those folders away. If you used Claude Code in his folder yourself, that chat stays: it has a
+// .jsonl file next to its folder.
+function forget(folder) {
+  const chats = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude'), 'projects', folder.replace(/[^a-z\d]/gi, '-'));
+  for (const chat of fs.readdirSync(chats)) {
+    if (!/^[\da-f-]{36}$/.test(chat) || fs.existsSync(path.join(chats, `${chat}.jsonl`))) continue;
+    fs.rmSync(path.join(chats, chat), { recursive: true, force: true, maxRetries: 3 });
+  }
 }
 
 // hands: what he can do (see hands.js), or null if he can only talk.
@@ -52,7 +63,11 @@ function startChat({ personality, hands, before, folder, onStep, onReply, onTrou
     said = '';
     busy = stopping = false;
     steps.clear();
-    if (old?.pid && old.exitCode === null) execFile('taskkill', ['/PID', `${old.pid}`, '/T', '/F'], () => {});      // with everything it was running
+    if (old) {
+      // Both wait until it's done, so nothing stays behind when Teddy quits. If it doesn't work, it was already gone.
+      try { if (old.pid && old.exitCode === null) execFileSync('taskkill', ['/PID', `${old.pid}`, '/T', '/F'], { stdio: 'ignore', windowsHide: true }); } catch {}      // with everything it was running
+      try { forget(folder); } catch {}
+    }
     if (problem) onTrouble(problem);
   }
 
