@@ -40,6 +40,10 @@ key is set on your computer, he ignores it, so he never bills it.
   about you. So does what he looks at or reads to do what you ask.
 - He can do things for you when you ask: look at your screen, set alarms, search the web, open apps, websites and files,
   and work with your files. Before he changes anything on your computer, he shows you the exact step and waits for your yes.
+- Files with passwords or keys in them stay closed, such as `passwords.txt`, `.env` and `*.pem`. He goes by the name of the
+  file, so he can't know about a password in a file with an ordinary name.
+- Once he has read a web page, a file or your screen, he asks before he opens an address you didn't type yourself. That way
+  a trick text can't make him send your information somewhere.
 - To make him only talk, untick "Do things for me when I ask" in his menu.
 - The chat itself isn't saved on your computer. When you close the window, he only keeps what he wrote down.
 
@@ -49,7 +53,7 @@ When you tell him something worth keeping, like an exam date or your cat's name,
 print under his answer: "Remembered: Has a cat named Miso". The next time you chat, he knows.
 
 - Ask him to forget something, and he takes it off his list.
-- He is told never to write down passwords, bank details or ID numbers. Still, better not to tell him any.
+- He doesn't write down passwords, card numbers or ID numbers. Still, better not to tell him any.
 - The list is a file on your computer, `%APPDATA%\Teddy\memory.txt`. Open it to see or change the whole list. It goes to
   Claude with your first message in a chat.
 
@@ -78,7 +82,8 @@ Only the chat uses the internet. His settings and alarms are in `%APPDATA%\Teddy
 
 ## Good to know
 
-- He shows up in screenshots and screen sharing, and so does the chat. Press Ctrl+Alt+T to hide them first.
+- He shows up in screenshots and screen sharing, but your chat doesn't. While an alarm rings, he doesn't either, because
+  he shows what it is for.
 - If something goes wrong, he notes it in `%APPDATA%\Teddy\errors.log`.
 
 ## Remove him

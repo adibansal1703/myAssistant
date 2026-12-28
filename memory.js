@@ -32,6 +32,15 @@ const RULES = `Your memory:
 - {name} sees your notes in small print under your reply, so there is no need to announce them. They don't count towards the length of your reply.
 - Bring up what you remember only when it fits, the way a friend would.`;
 
+// Claude is told never to write these down. This makes sure of it.
+const SECRET = new RegExp([
+  /(?<!\+)\b(?:\d[ -]?){12,}/,                                               // a card or Aadhaar number. Not a phone number with +91
+  /\b[a-z]{5}\d{4}[a-z]\b/,                                                  // a PAN
+  /\b(?:account|card|passport|licen[cs]e|aadhaa?r|iban|ssn)\b.*\d{6,}/,
+  /\b(?:pass(?:word|code|phrase)s?|pins?|otp|cvv|cvc)\b(?:.{0,20}?(?:\bis\b|[:=])\s*\S|\D{0,20}\d{3,})/,
+  /\b(?:sk|pk|rk|gh[opsu]|github_pat|xox[a-z]|akia)[-_]?[a-z0-9_-]{16,}/,     // a key
+].map(kind => kind.source).join('|'), 'i');
+
 const tidy = text => text.replace(/\s+/g, ' ').replace(/^[\s\-•*#]+/, '').trim().slice(0, LONGEST);
 const key = text => tidy(text).toLowerCase().replace(/[.!]+$/, '');      // "Likes tea." is the same as "likes tea"
 const isFact = line => line.trim() !== '' && !line.trim().startsWith('#');
@@ -63,6 +72,7 @@ function split(answer) {
 function save(file, notes) {
   let lines = read(file);
   const changes = notes.filter(({ what, fact }) => {
+    if (what === 'remember' && SECRET.test(fact)) return false;
     const others = lines.filter(line => !isFact(line) || key(line) !== key(fact));
     const known = others.length < lines.length;
     if (known === (what === 'remember')) return false;

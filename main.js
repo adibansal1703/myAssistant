@@ -176,9 +176,20 @@ function createTeddy() {
     type: 'toolbar', focusable: false, webPreferences: PAGE });
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true);
-  win.webContents.on('will-navigate', event => event.preventDefault());   // e.g. a file dropped on him
   win.webContents.on('render-process-gone', () => setTimeout(() => win.reload(), 3 * SECOND));
   win.loadFile(path.join(__dirname, 'ui', 'index.html'));
+}
+
+// His pages stay his pages. Nothing in them can open another window or go somewhere else, not even a file dropped on him.
+app.on('web-contents-created', (_event, page) => {
+  page.on('will-navigate', event => event.preventDefault());
+  page.setWindowOpenHandler(() => ({ action: 'deny' }));
+});
+
+// Screenshots and screen sharing leave out the chat, because that is private. He is in them, except while he shows what an
+// alarm is for. all: leave him out too.
+function keepPrivate(all = false) {
+  for (const w of myWindows()) w.setContentProtection(all || w !== win || ringing !== null);
 }
 
 // The chat hides and comes back with him. It stays open meanwhile, so the conversation isn't lost.
@@ -190,6 +201,7 @@ function setHidden(value) {
     w.showInactive();
     w.setAlwaysOnTop(true, 'screen-saver');
   }
+  keepPrivate();
   place();
 }
 
@@ -202,7 +214,7 @@ function openBeside(page, title, width, height, query = {}) {
     x: Math.round(left >= workArea.x ? left : settings.x + beside),
     y: Math.round(clamp(settings.y - height, workArea.y, workArea.y + workArea.height - height)) });
   window.setAlwaysOnTop(true, 'screen-saver');
-  window.webContents.on('will-navigate', event => event.preventDefault());
+  window.setContentProtection(true);
   window.once('ready-to-show', () => { if (!hidden) window.show(); });      // unless you hid him while it was loading
   window.loadFile(path.join(__dirname, 'ui', page), { query });
   return window;
@@ -336,6 +348,7 @@ function checkAlarms(now) {
 
 function ring({ id, what, at }) {
   ringing = id;
+  keepPrivate();
   if (hidden) setHidden(false);
   if (napping) setNap(false);
   if (!menuOpen) win.moveTop();
@@ -348,6 +361,7 @@ function stopRinging(later = false) {
   const alarm = settings.alarms.find(a => a.id === ringing);
   ringing = null;
   send('hush');
+  setTimeout(keepPrivate, 400);      // when his bubble is gone
   if (!alarm) return;
   const now = Date.now();
   const again = alarm.days.length ? [{ ...alarm, at: alarms.next(alarm.at, alarm.days, now) }] : [];
@@ -385,7 +399,7 @@ const yourFolders = () => ['desktop', 'documents', 'downloads', 'pictures', 'mus
 // A picture of each screen, for Claude. He looks past himself and the chat, and shows that he is looking.
 async function lookAtScreen() {
   send('peek');
-  myWindows().forEach(w => w.setContentProtection(true));
+  keepPrivate(true);
   try {
     await wait(150);      // Windows needs a moment to leave them out
     const screens = screen.getAllDisplays();
@@ -403,7 +417,7 @@ async function lookAtScreen() {
     }
     return seen;
   } finally {
-    myWindows().forEach(w => w.setContentProtection(false));
+    keepPrivate();
   }
 }
 
@@ -450,17 +464,19 @@ function openChat() {
     show('ask', { id, ...question });
   });
 
+  const own = helping ? hands.giveHands({ ...computer, folders, ask }) : null;
   chat = { window, questions, claude: null };
   chat.claude = startChat({
     personality,
-    hands: helping ? hands.giveHands({ ...computer, folders, ask }) : null,
+    hands: own,
     before: first => `${first && orLog(() => memory.recall(memoryFile())) || ''}[${
       new Date().toLocaleString([], { dateStyle: 'full', timeStyle: 'short' })}] `,
     folder: app.getPath('userData'),
     onStep: step => show('step', step),
     onReply: (answer, more) => {
       const { text, notes } = memory.split(answer);
-      show('reply', { text, more, notes: orLog(() => memory.save(memoryFile(), notes)) || [] });
+      const fine = notes.filter(({ fact }) => own?.trusts(fact) ?? true);
+      show('reply', { text, more, notes: orLog(() => memory.save(memoryFile(), fine)) || [] });
       send('talk', text.length);
     },
     onTrouble: text => show('reply', { text, trouble: true }),
@@ -599,6 +615,7 @@ function start() {
   Menu.setApplicationMenu(null);
   session.defaultSession.webRequest.onBeforeRequest((request, answer) => answer({ cancel: !request.url.startsWith('file:') }));
   session.defaultSession.setPermissionRequestHandler((_page, _permission, answer) => answer(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
 
   loadSettings();
   startWithWindows();

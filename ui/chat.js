@@ -75,13 +75,25 @@ teddy.on('ask', ({ id, what, how, warning }) => {
     button.addEventListener('click', () => teddy.send('answer', { id, yes }));
     return button;
   };
-  const row = make('div', 'row', '');
-  row.append(choice('Yes, do it', 'yes', true), choice('No', '', false));
-  card.append(make('small', '', 'Can I do this?'), make('strong', '', what), make('pre', '', how));
+  const row = make('div', 'row', ''), yes = choice('Yes, do it', 'yes', true), step = make('pre', '', how);
+  row.append(yes, choice('No', '', false));
+  card.append(make('small', '', 'Can I do this?'), make('strong', '', what), step);
   if (warning) card.append(make('em', '', warning));
   card.append(row);
   cards.set(id, { card, what });
   log.insertBefore(card, thinking);
+
+  // A long step has to be scrolled through before you can say yes, so nothing can hide at the end of it.
+  if (step.scrollHeight > step.clientHeight + 4) {
+    const more = make('em', '', 'Scroll through the whole step first.');
+    step.after(more);
+    yes.disabled = true;
+    step.addEventListener('scroll', () => {
+      if (step.scrollTop + step.clientHeight < step.scrollHeight - 4) return;
+      yes.disabled = false;
+      more.remove();
+    });
+  }
   log.scrollTop = log.scrollHeight;
 });
 
