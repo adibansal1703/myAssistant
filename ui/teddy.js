@@ -375,12 +375,13 @@ function chime(on) {
   bell.stop(300);
 }
 
-// late: he couldn't ring at the right time, so he only tells you.
-teddy.on('ring', ({ text, late }) => {
-  $('stop').textContent = late ? 'OK' : 'Stop';
-  $('later').hidden = late;
+// An alarm, or something else that stays until you press a button. buttons: what is on them, one or two. loud: he rings.
+teddy.on('ring', ({ text, buttons: [first, second = ''], loud = false }) => {
+  $('stop').textContent = first;
+  $('later').textContent = second;
+  $('later').hidden = !second;
   say(text, { wave: true, lasts: true });
-  chime(!late);
+  chime(loud);
 });
 $('stop').addEventListener('click', () => teddy.send('alarm', false));
 $('later').addEventListener('click', () => teddy.send('alarm', true));

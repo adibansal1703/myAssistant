@@ -21,7 +21,7 @@ const { setTimeout: wait } = require('node:timers/promises');
 const { promisify } = require('node:util');
 const alarms = require('./alarms');
 const { openApps } = require('./apps');
-const { startChat } = require('./claude');
+const { startChat, forgetLast } = require('./claude');
 const hands = require('./hands');
 const memory = require('./memory');
 const { openEar } = require('./voice');
@@ -44,11 +44,18 @@ const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const pick = list => list[Math.floor(Math.random() * list.length)];
 
 // If something goes wrong, note it in %APPDATA%\Teddy\errors.log instead of showing a scary pop-up.
+const LOG_SIZE = 200_000;
 let lastError = '';
 function logError(error) {
-  if (error.message === lastError) return;
-  lastError = error.message;
-  fs.appendFileSync(path.join(app.getPath('userData'), 'errors.log'), `${new Date().toLocaleString()}  ${error.stack}\n\n`);
+  const what = `${error?.stack ?? error}`;
+  if (what === lastError) return;
+  lastError = what;
+  const file = path.join(app.getPath('userData'), 'errors.log');
+  try {
+    // When it gets too long, only the newest half stays.
+    if (fs.existsSync(file) && fs.statSync(file).size > LOG_SIZE) fs.writeFileSync(file, fs.readFileSync(file, 'utf8').slice(-LOG_SIZE / 2).replace(/^[^]*?\n\n/, ''));
+    fs.appendFileSync(file, `${new Date().toLocaleString()}  ${what}\n\n`);
+  } catch {}      // the disk is full, for example. That is no reason to stop
 }
 process.on('uncaughtException', logError);
 const orLog = action => { try { return action(); } catch (error) { logError(error); } };      // for things he can do without
@@ -65,18 +72,36 @@ const DEFAULTS = {
   talks: false,               // you have talked to him before, so he gets ready to listen when the chat opens
 };
 let settings;
+let news = '';      // what he has to tell you, until you've seen it
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 
+// null: there is no such file, or it makes no sense.
+function readSettings(file) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+    return (saved.alarms ?? []).every(({ at, days }) => at > 0 && days.every(day => alarms.DAYS.includes(day))) ? saved : null;
+  } catch { return null; }
+}
+
 function loadSettings() {
-  let saved = null;
-  try { saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch {}
+  const file = settingsFile();
+  let saved = readSettings(file);
+  if (!saved && fs.existsSync(file)) {
+    // It is damaged, by a power cut or a typo for example. So he takes the one from before the last change.
+    saved = readSettings(`${file}.old`);
+    news = saved ? 'Oh no, my settings were damaged! I went back to an older copy. Can you check your alarms?'
+      : 'Oh no, my settings were damaged, and I had no copy. I\'m starting over, so your alarms are gone.';
+    logError(new Error(`settings.json is damaged. It is called settings.json.damaged now. ${saved ? 'settings.json.old took its place.' : 'There was no good copy.'}`));
+    orLog(() => fs.renameSync(file, `${file}.damaged`));
+  }
   // Only the ones above. An older Teddy had others, and they are gone from the file the next time it is saved.
   settings = Object.fromEntries(Object.entries(DEFAULTS).map(([name, usual]) => [name, saved?.[name] ?? usual]));
 }
 
 function saveSettings() {
   const file = settingsFile();
-  fs.writeFileSync(`${file}.new`, JSON.stringify(settings, null, 2));
+  fs.writeFileSync(`${file}.new`, JSON.stringify(settings, null, 2), { flush: true });      // flush: it is really on the disk before the swap
+  orLog(() => { if (fs.existsSync(file)) fs.copyFileSync(file, `${file}.old`); });
   fs.renameSync(`${file}.new`, file);      // swap in one step, so a crash can't leave half a file
 }
 
@@ -182,6 +207,7 @@ function createTeddy() {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setIgnoreMouseEvents(true);
   win.webContents.on('render-process-gone', () => setTimeout(() => win.reload(), 3 * SECOND));
+  win.on('session-end', () => chat?.claude.close());      // Windows shuts down, so clear the chat away while there is time
   win.loadFile(path.join(__dirname, 'ui', 'index.html'));
 }
 
@@ -201,6 +227,7 @@ function keepPrivate(all = false) {
 function setHidden(value) {
   hidden = value;
   if (hidden && ringing) stopRinging();
+  if (hidden && waiting) pressed(false);
   if (hidden) return myWindows().forEach(w => w.hide());
   for (const w of myWindows()) {
     w.showInactive();
@@ -290,7 +317,7 @@ const lastTime = new Map();
 // every: the least time before the same section may come up again.
 function say(section, { asked = false, wave = false, every = 0 } = {}) {
   const now = Date.now();
-  if (hidden || napping || ringing) return false;
+  if (hidden || napping || ringing || waiting) return false;
   if (!asked && now - lastSpoke < GAP) return false;
   if (now - (lastTime.get(section) ?? 0) < every) return false;
   const text = lineFrom(section);
@@ -305,6 +332,21 @@ function speak(text, wave) {
   if (!menuOpen) win.moveTop();
   send('say', { text, wave });
 }
+
+// Something that stays until you press one of its buttons, one or two. then(second): what to do when you did.
+let waiting = null;
+function hold(text, buttons, then = () => {}) {
+  waiting = then;
+  if (!menuOpen) win.moveTop();
+  send('ring', { text, buttons });
+}
+function pressed(second) {
+  const then = waiting;
+  waiting = null;
+  send('hush');
+  then(second);
+}
+const tellNews = () => { if (news) hold(news, ['OK'], () => { news = ''; }); };
 
 function greet() {
   const hour = new Date().getHours();
@@ -353,12 +395,14 @@ function checkAlarms(now) {
 
 function ring({ id, what, at }) {
   ringing = id;
+  waiting = null;      // his bubble is for the alarm now
   keepPrivate();
   if (hidden) setHidden(false);
   if (napping) setNap(false);
   if (!menuOpen) win.moveTop();
   const late = Date.now() - at > LATE;
-  send('ring', { text: `⏰ ${late ? `I couldn't ring ${alarms.when({ at })}` : alarms.clock(at)}\n${what}`, late });
+  send('ring', { text: `⏰ ${late ? `I couldn't ring ${alarms.when({ at })}` : alarms.clock(at)}\n${what}`,
+    buttons: late ? ['OK'] : ['Stop', '5 more minutes'], loud: !late });
 }
 
 // It stays on the list until you've seen it. An alarm that comes back moves on to its next day.
@@ -372,8 +416,24 @@ function stopRinging(later = false) {
   const again = alarm.days.length ? [{ ...alarm, at: alarms.next(alarm.at, alarm.days, now) }] : [];
   setAlarms([...settings.alarms.filter(a => a !== alarm), ...again]);
   if (later) addAlarm({ what: alarm.what, at: now + 5 * MINUTE, days: [] });
+  tellNews();      // if the alarm came in between
 }
-ipcMain.on('alarm', from(later => { if (ringing) stopRinging(later === true); }));
+ipcMain.on('alarm', from(second => {
+  if (ringing) stopRinging(second === true);
+  else if (waiting) pressed(second === true);
+}));
+
+// They only ring while he is running. So before he goes, he asks. Choosing Quit twice is a yes too.
+const leave = yes => { if (yes) app.quit(); };
+function quit() {
+  if (ringing) stopRinging();
+  const [next, ...others] = settings.alarms;
+  if (!next || waiting === leave) return app.quit();
+  if (hidden) setHidden(false);
+  if (napping) setNap(false);
+  hold(`Wait! ${others.length ? `${others.length + 1} alarms are set, the next one` : 'An alarm is set'} for ${alarms.when(next)}. I can't ring when I'm gone.`,
+    ['Stay', 'Quit anyway'], leave);
+}
 
 /* ---------- What he calls you ---------- */
 
@@ -593,7 +653,7 @@ function tick() {
   if (laptopSlept) leftAt ??= now - passed;
   if (away) leftAt ??= now - idle;
 
-  if (away && !napping && !ringing) setNap(true);
+  if (away && !napping && !ringing && !waiting) setNap(true);
   if (!away && leftAt) {
     const gone = now - leftAt;
     leftAt = null;
@@ -629,7 +689,7 @@ function buildMenu() {
     } },
     { type: 'separator' },
     { label: hidden ? 'Show him' : 'Hide him', ...(hotkeyWorks && { accelerator: HOTKEY, registerAccelerator: false }), click: () => setHidden(!hidden) },
-    { label: 'Quit', click: () => app.quit() },
+    { label: 'Quit', click: quit },
   ]);
 }
 
@@ -661,19 +721,21 @@ function start() {
   session.defaultSession.setPermissionCheckHandler(() => false);
 
   loadSettings();
+  orLog(() => forgetLast(app.getPath('userData')));
   startWithWindows();
   createTeddy();
   let started = false;
   ipcMain.on('ready', () => {
     setHidden(hidden);
     send('asleep', napping);
-    ringing = null;      // if his page had to start again, an alarm rings again
+    ringing = waiting = null;      // if his page had to start again, an alarm rings again
     if (started) return;
     started = true;
     followCursor();
     setInterval(tick, SECOND);
     setInterval(() => speakUp().catch(logError), 5 * SECOND);
     setTimeout(() => {
+      tellNews();
       if (settings.name === null) askName();      // the very first time. His hello comes after your answer
       else greet();
     }, 900);

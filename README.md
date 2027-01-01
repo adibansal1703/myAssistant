@@ -34,9 +34,9 @@ He naps when you're away for 4 minutes.
 ## Chat with him
 
 Right-click him and choose "Chat with me". He answers through [Claude Code](https://claude.com/claude-code) on your own
-Claude plan, so you need Claude Code installed and signed in. Chats count towards your plan's usage. If an Anthropic API
-key is set on your computer, he ignores it, so he never bills it. You can drag the window by its top, its edges or any
-empty spot.
+Claude plan, so you need Claude Code installed and signed in. Chats count towards your plan's usage. If your computer is set
+up to pay for Claude in another way, such as an Anthropic API key or Amazon Bedrock, he ignores that, so he never bills it.
+You can drag the window by its top, its edges or any empty spot.
 
 - What you type in the chat goes to Claude, along with `personality.txt`, the name he calls you and what he remembers
   about you. So does what he looks at or reads to do what you ask.
@@ -49,12 +49,16 @@ empty spot.
   file, so he can't know about a password in a file with an ordinary name. And if you say yes to a command that reads a
   whole folder, it reads such a file too. The question warns you then.
 - Commands that hide what they do, send something to the internet, or change how your computer is protected or what starts
-  by itself are blocked, even if you say yes. No such list is ever complete, so still read a step before you say yes.
+  by itself are blocked, even if you say yes. He looks for the same things in a script before he starts it. And he never
+  writes where files run by themselves, such as the Startup folder.
+- The question warns you when a step can delete or replace something, install or remove programs, lose work you haven't saved,
+  or start another program. He can't look inside a program, so only say yes to one you know.
+- No such list is ever complete, so always read a step before you say yes.
 - Once he has read a web page, a file, an app, your screen or a text you pasted, he asks before he opens an address you didn't
   type yourself. That way a trick text can't make him send your information somewhere.
 - To make him only talk, untick "Do things for me when I ask" in his menu.
 - The chat itself isn't saved on your computer. When you close the window, he clears away what Claude Code left behind, and
-  only keeps what he wrote down.
+  only keeps what he wrote down. If the computer goes off in the middle of a chat, he does that the next time he starts.
 
 ### Talk to him
 
@@ -92,7 +96,7 @@ When you tell him something worth keeping, like an exam date or your cat's name,
 print under his answer: "Remembered: Has a cat named Miso". The next time you chat, he knows.
 
 - Ask him to forget something, and he takes it off his list.
-- He doesn't write down passwords, card numbers or ID numbers. Still, better not to tell him any.
+- He doesn't write down passwords, keys and codes, card numbers or ID numbers. Still, better not to tell him any.
 - The list is a file on your computer, `%APPDATA%\Teddy\memory.txt`. Open it to see or change the whole list. It goes to
   Claude with your first message in a chat.
 
@@ -109,7 +113,8 @@ He keeps using your copy, also after an update. Delete it to get the original ba
 
 ## Start and stop
 
-To stop him, right-click him and choose Quit. To start him again, open Teddy from the Start menu.
+To stop him, right-click him and choose Quit. If alarms are set, he asks first, because he can't ring when he's gone. To start
+him again, open Teddy from the Start menu.
 
 ## What he can see
 
@@ -121,13 +126,14 @@ To stop him, right-click him and choose Quit. To start him again, open Teddy fro
 He hears you only after you press 🎤 or Ctrl+Alt+B, for one sentence.
 
 Only the chat uses the internet, and Windows when it writes down what you say. His settings and alarms are in
-`%APPDATA%\Teddy\settings.json`.
+`%APPDATA%\Teddy\settings.json`. Next to it is a copy from before the last change. If the file gets damaged, he goes back to
+that copy and tells you.
 
 ## Good to know
 
 - He shows up in screenshots and screen sharing, but your chat doesn't. While an alarm rings, he doesn't either, because
   he shows what it is for.
-- If something goes wrong, he notes it in `%APPDATA%\Teddy\errors.log`.
+- If something goes wrong, he notes it in `%APPDATA%\Teddy\errors.log`. When that gets long, the oldest half goes.
 
 ## Remove him
 
@@ -160,6 +166,7 @@ The files:
 - `main.js`: his brain (when he talks, chats and naps)
 - `claude.js`: how he chats through Claude Code
 - `hands.js`: what he can do for you, and what he asks first
+- `commands.js`: which commands he never runs, and which ones come with a warning
 - `apps.js` and `apps.ps1`: how he works inside other apps
 - `voice.js` and `voice.ps1`: how he listens
 - `helper.js`: starts those two PowerShell helpers
