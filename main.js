@@ -6,6 +6,7 @@
 //  - His windows can't use the internet: web requests are blocked below.
 //  - The one exception is the chat, which you open yourself. What you type there goes to Claude (see claude.js), and so
 //    does what he looks at or reads to do what you ask (see hands.js).
+//  - The microphone is off until you press it in the chat, or press the hotkey. Then Windows listens to one sentence (see voice.js).
 //  - He takes a picture of your screen only for that. It is never saved.
 //  - Settings, alarms, and what he remembers from your chats, are saved in %APPDATA%\Teddy, which OneDrive doesn't copy.
 //  - Window titles are only compared with the words in lines.txt. They are never saved.
@@ -19,15 +20,18 @@ const path = require('node:path');
 const { setTimeout: wait } = require('node:timers/promises');
 const { promisify } = require('node:util');
 const alarms = require('./alarms');
+const { openApps } = require('./apps');
 const { startChat } = require('./claude');
 const hands = require('./hands');
 const memory = require('./memory');
+const { openEar } = require('./voice');
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 
-const HOTKEY = 'Control+Alt+T';
+const HOTKEY = 'Control+Alt+T';      // hides him, or brings him back
+const TALK_KEY = 'Control+Alt+B';    // talk to him
 const ICON = path.join(__dirname, 'assets', 'teddy.ico');
 
 // A multiple of 4, so it stays whole pixels when Windows scales the screen to 125% or 150%.
@@ -58,6 +62,7 @@ const DEFAULTS = {
   helping: true,              // he may look at your screen and do things for you, when you ask in the chat
   napAfterMinutes: 4,
   alarms: [],                 // { id, what, at, days }, see alarms.js
+  talks: false,               // you have talked to him before, so he gets ready to listen when the chat opens
 };
 let settings;
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -129,6 +134,7 @@ let hidden = false;
 let menuOpen = false;
 let grabbed = null;
 let hotkeyWorks = false;
+let talkKeyWorks = false;
 
 const send = (name, data) => { if (win && !win.isDestroyed()) win.webContents.send(name, data); };
 const myWindows = () => [win, chat?.window, naming].filter(Boolean);      // him, and the little windows that are open
@@ -450,8 +456,9 @@ function openChat() {
     helping ? hands.RULES : hands.TALK_ONLY, 'Every message from {name} starts with the time it was sent.'].join('\n\n')
     .replaceAll('{folders}', () => folders.join(', ')).replaceAll('{name}', () => settings.name || 'your friend');
 
-  const window = openBeside('chat.html', 'Chat with Teddy', 264, 290, helping ? { helping } : {});
-  const show = (name, data) => { if (!window.isDestroyed()) window.webContents.send(name, data); };
+  const window = openBeside('chat.html', 'Chat with Teddy', 264, 320, { ...helping && { helping }, ...talkKeyWorks && { hotkey: 'Ctrl+Alt+B' } });
+  const loaded = new Promise(done => { window.webContents.once('did-finish-load', done); });
+  const show = async (name, data) => { await loaded; if (!window.isDestroyed()) window.webContents.send(name, data); };
   const questions = new Map();
 
   // Shows you a question and waits for your answer. If nobody waits for it anymore, because you stopped him, it's a no.
@@ -463,8 +470,9 @@ function openChat() {
     show('ask', { id, ...question });
   });
 
-  const own = helping ? hands.giveHands({ ...computer, folders, ask }) : null;
-  chat = { window, questions, claude: null };
+  const apps = openApps();
+  const own = helping ? hands.giveHands({ ...computer, inApps: apps.ask, folders, ask }) : null;
+  chat = { window, show, questions, apps, claude: null };
   chat.claude = startChat({
     personality,
     hands: own,
@@ -480,16 +488,50 @@ function openChat() {
     },
     onTrouble: text => show('reply', { text, trouble: true }),
   });
-  window.on('closed', () => { chat.claude.close(); chat = null; });
+  window.on('closed', () => {
+    ear?.stop();
+    apps.close();
+    chat.claude.close();
+    chat = null;
+  });
+  if (settings.talks) openEars().getReady();
+}
+
+// Talking instead of typing. What you said comes back as text, and goes to him like a typed message.
+let ear = null;
+function openEars() {
+  return ear ??= openEar({
+    languages: app.getPreferredSystemLanguages(),
+    onState: state => chat?.show('hearing', state),
+    onText: text => {
+      if (text && !settings.talks) { settings.talks = true; saveSettings(); }
+      chat?.show('heard', text.slice(0, 2000));
+    },
+    onTrouble: (text, page) => {
+      chat?.show('reply', { text, trouble: true, more: true });      // he may be busy with something else
+      if (page) shell.openExternal(page);
+    },
+  });
+}
+function talk() {
+  openChat();
+  openEars().getReady();
+  chat.show('key');
 }
 
 const fromChat = handler => (event, data) => { if (event.sender === chat?.window.webContents) handler(data); };
 
-ipcMain.on('chat', fromChat(({ text, pasted }) => {
-  if (typeof text === 'string' && text.trim()) chat.claude.ask(text.trim().slice(0, 2000), pasted === true);
+ipcMain.on('chat', fromChat(({ text, pasted, spoken }) => {
+  if (typeof text === 'string' && text.trim()) chat.claude.ask(`${spoken === true ? '[spoken] ' : ''}${text.trim().slice(0, 2000)}`, pasted === true);
+}));
+ipcMain.on('listen', fromChat(order => {
+  if (order === 'start') openEars().listen();
+  if (order === 'enough') ear?.enough();
+  if (order === 'stop') ear?.stop();
 }));
 ipcMain.on('answer', fromChat(({ id, yes }) => chat.questions.get(id)?.(yes === true)));
 ipcMain.on('stop', fromChat(() => {
+  chat.apps.stop();
   chat.claude.stop();
   for (const answer of chat.questions.values()) answer(false);
 }));
@@ -643,6 +685,7 @@ function start() {
   tray.on('right-click', () => tray.popUpContextMenu(buildMenu()));
 
   hotkeyWorks = globalShortcut.register(HOTKEY, () => setHidden(!hidden));
+  talkKeyWorks = globalShortcut.register(TALK_KEY, talk);
   for (const change of ['display-added', 'display-removed', 'display-metrics-changed']) {
     screen.on(change, () => { if (!grabbed) place(); });
   }

@@ -8,10 +8,13 @@ const what = document.getElementById('what');
 const send = form.querySelector('[type="submit"]');
 const emojis = document.getElementById('emojis');
 const smile = document.getElementById('smile');
+const mic = document.getElementById('mic');
 const stop = document.getElementById('stop');
+const opened = new URLSearchParams(location.search);
 const cards = new Map();      // the questions that wait for your answer
 let thinking = null;          // the bubble that shows what he is doing. Always the last one
 let pasted = false;           // is a text from somewhere else in your message?
+let ear = 'off';              // 'soon' while Windows gets ready to listen, 'now' while the microphone is on
 
 function make(tag, className, text) {
   const node = document.createElement(tag);
@@ -31,23 +34,35 @@ function work(on) {
   thinking?.remove();
   thinking = null;
   if (on) thinking = add('teddy thinking', '…');
-  send.disabled = send.hidden = on;
-  stop.hidden = !on;
+  send.disabled = on;
+  showButton();
 }
 
-const hint = new URLSearchParams(location.search).get('helping') && add('note', 'Try "What\'s on my screen?", "Wake me at 7" or "Open YouTube".');
+// Beside the text is one button: Stop while he is busy, Send when there is something to send, and else the microphone.
+function showButton() {
+  stop.hidden = !thinking;
+  send.hidden = !!thinking || !what.value.trim();
+  mic.hidden = !stop.hidden || !send.hidden;
+  if (mic.hidden && ear !== 'off') teddy.send('listen', 'stop');      // the microphone is never on without its red button
+}
+what.addEventListener('input', showButton);
 
-form.addEventListener('submit', e => {
-  e.preventDefault();
-  const text = what.value.trim();
-  if (!text || thinking) return;
+const hint = opened.get('helping') && add('note', 'Try "What\'s on my screen?", "Wake me at 7" or "Open YouTube". Or press 🎤 and say it.');
+
+function tell(text, spoken = false) {
   showEmojis(false);
   if (hint) hint.remove();
   add('me', text);
   what.value = '';
   work(true);
-  teddy.send('chat', { text, pasted });
+  teddy.send('chat', { text, pasted, spoken });
   pasted = false;
+}
+
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  const text = what.value.trim();
+  if (text && !thinking) tell(text);
 });
 
 // A text from somewhere else could hold a trick, so he is more careful after you paste one. Just an address is fine.
@@ -57,6 +72,29 @@ what.addEventListener('beforeinput', ({ inputType, data }) => {
 });
 
 stop.addEventListener('click', () => { teddy.send('stop'); what.focus(); });
+
+/* ---------- When you talk to him ---------- */
+
+mic.title = opened.get('hotkey') ? `Talk to him (${opened.get('hotkey')})` : 'Talk to him';
+mic.addEventListener('click', () => {
+  teddy.send('listen', { off: 'start', soon: 'stop', now: 'enough' }[ear]);
+  what.focus();
+});
+teddy.on('hearing', state => {
+  ear = state;
+  mic.classList.toggle('on', state === 'now');
+  mic.setAttribute('aria-pressed', state === 'now');
+  what.placeholder = { soon: 'One moment…', now: 'Listening…', off: 'Say something' }[state];
+});
+// You pressed the hotkey.
+teddy.on('key', () => { if (!thinking && ear !== 'soon') mic.click(); });
+// What you said goes to him right away, unless you were typing something or he is still busy. Then you send it yourself.
+teddy.on('heard', text => {
+  if (!text) what.placeholder = 'I heard nothing';
+  else if (thinking || what.value.trim()) what.value = `${what.value} ${text}`.trim();
+  else return tell(text, true);
+  showButton();
+});
 
 // more: he goes on with the job after this
 teddy.on('reply', ({ text, trouble, more, notes = [] }) => {
@@ -120,6 +158,7 @@ for (const emoji of ['😂', '🤣', '😊', '🥰', '😍', '😘', '😎', '�
   button.textContent = emoji;
   button.addEventListener('click', () => {
     what.setRangeText(emoji, what.selectionStart, what.selectionEnd, 'end');      // where the cursor is
+    showButton();
     what.focus();
   });
   emojis.append(button);
@@ -136,6 +175,7 @@ smile.addEventListener('click', () => showEmojis(emojis.hidden));
 document.getElementById('close').addEventListener('click', () => close());
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
-  if (emojis.hidden) close();
-  else showEmojis(false);
+  if (!emojis.hidden) showEmojis(false);
+  else if (ear !== 'off') teddy.send('listen', 'stop');
+  else close();
 });
