@@ -7,7 +7,7 @@
 //  - Your own Claude Code settings, plugins and instructions are left out.
 //  - The conversation is never saved on this computer.
 
-const { execFileSync, spawn } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -16,6 +16,7 @@ const { openBridge } = require('./bridge');
 
 const MODEL = 'sonnet';       // the quickest one that is still witty
 const PATIENCE = 90_000;      // how long to wait for a sign of life
+const TASKKILL = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');      // it belongs to Windows
 
 // Claude Code is one program file, but npm hides it behind a small claude.cmd that points to it.
 function findClaude() {
@@ -64,6 +65,21 @@ function forgetLast(folder) {
   forget(folder, last?.number, last?.pid);
 }
 
+// Ends Claude Code and everything that it was running, and waits until they're gone, so nothing stays behind when Teddy quits.
+//
+// He has to look for himself whether they are. Windows tells it too, but that news can be stuck behind another part of Windows that
+// waits for Teddy, such as the one that lets him work in other apps. With execFileSync they waited for each other, forever.
+function endAll(claude) {
+  const runs = program => { try { return program.kill(0); } catch { return false; } };      // 0: this only looks, and ends nothing
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  const wait = (program, most) => { for (const start = Date.now(); runs(program) && Date.now() - start < most;) Atomics.wait(pause, 0, 0, 15); };
+
+  if (!runs(claude)) return;
+  try { wait(spawn(TASKKILL, ['/PID', `${claude.pid}`, '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', () => {}), 3000); } catch {}
+  if (runs(claude)) claude.kill();      // Windows is shutting down, for example, and starts no more programs
+  wait(claude, 1000);
+}
+
 // hands: what he can do (see hands.js), or null if he can only talk.
 // before(first) gives the text that goes in front of a message. onStep({ doing, did }) tells what he is busy with and what
 // he has done. onReply(text, more) gets each answer; more: he said this and goes on with the job. onTrouble(text) gets the
@@ -89,9 +105,7 @@ function startChat({ personality, hands, before, folder, onStep, onReply, onTrou
     busy = stopping = false;
     steps.clear();
     if (old) {
-      // Both wait until it's done, so nothing stays behind when Teddy quits. taskkill also ends everything that it was running.
-      // If that doesn't work, it was already gone, or Windows is shutting down and starts no more programs.
-      try { if (old.pid && old.exitCode === null) execFileSync('taskkill', ['/PID', `${old.pid}`, '/T', '/F'], { stdio: 'ignore', windowsHide: true }); } catch { old.kill(); }
+      endAll(old);
       forget(folder, number, old.pid);
     }
     if (problem) onTrouble(problem);

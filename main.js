@@ -435,6 +435,20 @@ function quit() {
     ['Stay', 'Quit anyway'], leave);
 }
 
+// His windows are closed now, but he works on for a moment: until he has heard that every program he started is gone. If he left
+// earlier, he would wait for that news while nothing can get through to him anymore (see endAll in claude.js), and hang forever.
+let leaving = false;
+app.on('will-quit', async event => {
+  if (leaving) return;
+  leaving = true;
+  event.preventDefault();
+  ear?.close();
+  const expecting = () => process.getActiveResourcesInfo().includes('ProcessWrap');
+  for (const start = Date.now(); expecting() && Date.now() - start < 3 * SECOND;) await wait(20);
+  if (expecting()) process.kill(process.pid);      // the hard way. Everything is saved already
+  app.exit();
+});
+
 /* ---------- What he calls you ---------- */
 
 function askName() {
@@ -643,6 +657,7 @@ let lastTick = Date.now();
 let leftAt = null;
 
 function tick() {
+  if (leaving) return;
   const now = Date.now();
   const passed = now - lastTick;
   lastTick = now;
