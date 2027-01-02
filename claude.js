@@ -7,7 +7,7 @@
 //  - Your own Claude Code settings, plugins and instructions are left out.
 //  - The conversation is never saved on this computer.
 
-const { execFileSync, spawn } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const { randomUUID } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -16,6 +16,7 @@ const { openBridge } = require('./bridge');
 
 const MODEL = 'sonnet';       // the quickest one that is still witty
 const PATIENCE = 90_000;      // how long to wait for a sign of life
+const TASKKILL = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe');      // it belongs to Windows
 
 // Claude Code is one program file, but npm hides it behind a small claude.cmd that points to it.
 function findClaude() {
@@ -30,22 +31,53 @@ function findClaude() {
   return null;
 }
 
+// While a chat is open, a note in his folder says which one: its number, and the pid of the Claude Code that runs it.
+const NOTE = 'open-chat.json';
+
 // The conversation isn't saved, but Claude Code leaves things behind: a very long result of a step in a file, a log of when he
 // did what, and small files about the chat. This takes them away. number: of the chat. pid: of the Claude Code that ran it.
 function forget(folder, number, pid) {
   const home = process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
   const project = folder.replace(/[^a-z\d]/gi, '-');      // the name Claude Code gives to a folder
-  const remove = (...parts) => { try { fs.rmSync(path.join(...parts), { recursive: true, force: true, maxRetries: 3 }); } catch {} };
+  let left = false;
+  const remove = (...parts) => { try { fs.rmSync(path.join(...parts), { recursive: true, force: true, maxRetries: 3 }); } catch { left = true; } };
 
   const chats = path.join(home, 'projects', project);
   for (const chat of fs.existsSync(chats) ? fs.readdirSync(chats) : []) {
     // A chat that you had with Claude Code in this folder yourself stays. That one has a .jsonl file next to its folder.
     if (/^[\da-f-]{36}$/.test(chat) && !fs.existsSync(path.join(chats, `${chat}.jsonl`))) remove(chats, chat);
   }
-  remove(home, 'session-env', number);
-  remove(home, 'file-history', number);
-  remove(home, 'sessions', `${pid}.json`);
   remove(process.env.LOCALAPPDATA, 'claude-cli-nodejs', 'Cache', project, 'mcp-logs-teddy');
+  if (/^[\da-f-]{36}$/.test(number)) {      // without a real number, this would take away the files of every chat
+    remove(home, 'session-env', number);
+    remove(home, 'file-history', number);
+    // Windows gives a pid to another program later. So this file could be about a chat of your own by now.
+    const about = path.join(home, 'sessions', `${pid}.json`);
+    try { if (fs.readFileSync(about, 'utf8').includes(number)) remove(about); } catch {}
+  }
+  if (!left) remove(folder, NOTE);      // something is still in use? Then he tries again the next time he starts
+}
+
+// When Teddy crashes or Windows shuts down during a chat, nobody takes those things away. So he does it when he starts again.
+function forgetLast(folder) {
+  let last = null;
+  try { last = JSON.parse(fs.readFileSync(path.join(folder, NOTE), 'utf8')); } catch {}
+  forget(folder, last?.number, last?.pid);
+}
+
+// Ends Claude Code and everything that it was running, and waits until they're gone, so nothing stays behind when Teddy quits.
+//
+// He has to look for himself whether they are. Windows tells it too, but that news can be stuck behind another part of Windows that
+// waits for Teddy, such as the one that lets him work in other apps. With execFileSync they waited for each other, forever.
+function endAll(claude) {
+  const runs = program => { try { return program.kill(0); } catch { return false; } };      // 0: this only looks, and ends nothing
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  const wait = (program, most) => { for (const start = Date.now(); runs(program) && Date.now() - start < most;) Atomics.wait(pause, 0, 0, 15); };
+
+  if (!runs(claude)) return;
+  try { wait(spawn(TASKKILL, ['/PID', `${claude.pid}`, '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', () => {}), 3000); } catch {}
+  if (runs(claude)) claude.kill();      // Windows is shutting down, for example, and starts no more programs
+  wait(claude, 1000);
 }
 
 // hands: what he can do (see hands.js), or null if he can only talk.
@@ -73,8 +105,7 @@ function startChat({ personality, hands, before, folder, onStep, onReply, onTrou
     busy = stopping = false;
     steps.clear();
     if (old) {
-      // Both wait until it's done, so nothing stays behind when Teddy quits. If it doesn't work, it was already gone.
-      try { if (old.pid && old.exitCode === null) execFileSync('taskkill', ['/PID', `${old.pid}`, '/T', '/F'], { stdio: 'ignore', windowsHide: true }); } catch {}      // with everything it was running
+      endAll(old);
       forget(folder, number, old.pid);
     }
     if (problem) onTrouble(problem);
@@ -86,17 +117,17 @@ function startChat({ personality, hands, before, folder, onStep, onReply, onTrou
     const door = await bridge;
     if (closed) return;
 
-    const env = { ...process.env, ...door && { TEDDY_KEY: door.key, CLAUDE_CODE_USE_POWERSHELL_TOOL: '1',
+    // Without these, Claude Code uses your plan. With them, it could bill an API key or a cloud account, or talk to another server.
+    const yours = Object.entries(process.env).filter(([name]) => !/^(ANTHROPIC_|CLAUDE_CODE_USE_)/i.test(name));
+    const env = { ...Object.fromEntries(yours), ...door && { TEDDY_KEY: door.key, CLAUDE_CODE_USE_POWERSHELL_TOOL: '1',
       MCP_TOOL_TIMEOUT: '3600000' } };      // you get an hour to answer a question, instead of a minute
-    // Without these, Claude Code uses your plan. With them, it would bill an API key instead.
-    delete env.ANTHROPIC_API_KEY;
-    delete env.ANTHROPIC_AUTH_TOKEN;
 
     number = randomUUID();
     const child = claude = spawn(program, ['-p', '--verbose', '--input-format', 'stream-json', '--output-format', 'stream-json',
       '--system-prompt', personality, '--model', MODEL, '--effort', 'low', '--no-session-persistence', '--session-id', number, '--strict-mcp-config',
       ...door ? ['--restricted', '--setting-sources', '', '--mcp-config', door.config, ...hands.options] : ['--safe-mode', '--tools', ''],
     ], { cwd: folder, env, windowsHide: true });
+    try { fs.writeFileSync(path.join(folder, NOTE), JSON.stringify({ number, pid: child.pid })); } catch {}
 
     first = true;
     let waiting = '', complaints = '';
@@ -182,4 +213,4 @@ function startChat({ personality, hands, before, folder, onStep, onReply, onTrou
   };
 }
 
-module.exports = { startChat };
+module.exports = { startChat, forgetLast };

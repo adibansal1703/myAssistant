@@ -31,7 +31,21 @@ form {
   box-shadow: 0 4px 9px rgb(43 26 16 / .24);
 }
 
-header { display: flex; justify-content: space-between; align-items: center; font-size: 13px; -webkit-app-region: drag; }
+/* Drag the window by anything that isn't text or a button, also by the empty space under the last message. */
+form, #log::after { -webkit-app-region: drag; }
+#close, #log, #emojis, form > .row > * { -webkit-app-region: no-drag; }
+#log > * { -webkit-app-region: initial; }      /* or messages you scrolled past would block the header */
+
+header { position: relative; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+header::before {      /* a grip, so you can see that it moves */
+  content: "";
+  position: absolute;
+  left: calc(50% - 16px);
+  width: 32px;
+  height: 4px;
+  background: var(--line);
+  border-radius: 2px;
+}
 
 #log {
   display: flex;
@@ -43,6 +57,7 @@ header { display: flex; justify-content: space-between; align-items: center; fon
   scrollbar-color: var(--line) transparent;
   user-select: text;
 }
+#log::after { content: ""; flex: 1; margin-top: -5px; }
 #log p {
   max-width: 90%;
   margin: 0;
@@ -69,7 +84,7 @@ header { display: flex; justify-content: space-between; align-items: center; fon
 .card small { font-size: 11px; color: #7A6353; }
 .card strong { font-weight: 600; overflow-wrap: anywhere; }
 .card pre {
-  max-height: 62px;
+  max-height: 84px;
   margin: 0;
   padding: 4px 6px;
   overflow: auto;
@@ -113,7 +128,9 @@ button {
 button[type="submit"], .yes { color: #fff; background: var(--teal); }
 button:hover { filter: brightness(.95); }
 button:disabled { opacity: .5; cursor: default; }
-#smile { padding: 3px 6px 4px; font-size: 15px; }
-#close { padding: 1px 7px 2px; -webkit-app-region: no-drag; }
+#smile, #mic { padding: 3px 6px 4px; font-size: 15px; }
+#mic.on { background: #E5574A; animation: listening 1.1s ease-in-out infinite alternate; }      /* the microphone is on */
+@keyframes listening { to { box-shadow: 0 0 0 4px rgb(229 87 74 / .3); } }
+#close { padding: 1px 7px 2px; }
 
 :is(input, button):focus-visible { outline: 2.5px solid var(--teal); outline-offset: 2px; }
