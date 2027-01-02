@@ -62,16 +62,18 @@ You can drag the window by its top, its edges or any empty spot.
 
 ### Talk to him
 
-Press 🎤 in the chat, or Ctrl+Alt+B anywhere, and say what you want in one sentence. He starts as soon as you stop talking.
-The first time, and after half an hour without talking, getting ready takes a few seconds: wait for "Listening…".
+Press 🎤 in the chat, or Ctrl+Alt+B anywhere. When the button turns red, say what you want. The first time that takes
+a few seconds. He starts when you've been quiet for about two seconds.
 
-- He uses the speech recognition of Windows. It has to be switched on once: in Windows Settings, open Privacy & security >
-  Speech and switch on "Online speech recognition". He opens that page for you when it is off.
-- What you say then goes to Microsoft, who turn it into text. The text goes to Claude, like a typed message.
-- The microphone is only on while its button is red. He listens to one sentence and doesn't record anything. Windows shows its
-  own microphone sign in the taskbar then, maybe with the name of a part of Windows, such as PowerShell.
-- He understands the languages that Windows can write down for you, such as English. Other languages work with the voice typing
-  of Windows itself: click in the chat and press the Windows key + H.
+- Windows writes it down, with its own voice typing: the same as when you press the Windows key + H. You see your words appear in
+  the chat. You need the internet for it.
+- Press Esc to throw your words away, or Enter to send them right away. If you type something too, he waits until you send it
+  yourself.
+- What you say goes to Microsoft, who turn it into text. The text goes to Claude, like a typed message. If Windows asks for it,
+  switch on "Online speech recognition" under Privacy & security > Speech. He opens that page for you when that is the problem.
+- The microphone is only on while the button is red. It goes off when you are quiet, when you go to another window, and when you
+  hide or close him. He checks with Windows that it is really off. He doesn't record anything.
+- Windows writes in the language of your keyboard. The Windows key + Space switches between your languages.
 - To say yes to a step you still have to click. Otherwise a video or somebody else in the room could say yes for you.
 
 ### Inside your apps
@@ -123,7 +125,7 @@ him again, open Teddy from the Start menu.
 - Your screen, only when you ask him about it in the chat. The picture goes to Claude and is never saved.
 - Which windows are open and what is in them, only when you ask him to do something in an app. That goes to Claude too.
 
-He hears you only after you press 🎤 or Ctrl+Alt+B, for one sentence.
+He hears you only after you press 🎤 or Ctrl+Alt+B, and only while the button is red.
 
 Only the chat uses the internet, and Windows when it writes down what you say. His settings and alarms are in
 `%APPDATA%\Teddy\settings.json`. Next to it is a copy from before the last change. If the file gets damaged, he goes back to
@@ -168,7 +170,7 @@ The files:
 - `hands.js`: what he can do for you, and what he asks first
 - `commands.js`: which commands he never runs, and which ones come with a warning
 - `apps.js` and `apps.ps1`: how he works inside other apps
-- `voice.js` and `voice.ps1`: how he listens
+- `voice.js` and `voice.ps1`: how he opens the voice typing of Windows, and watches the microphone
 - `helper.js`: starts those two PowerShell helpers
 - `bridge.js`: how Claude Code reaches his hands
 - `alarms.js`: works out when an alarm rings

@@ -14,7 +14,7 @@ const opened = new URLSearchParams(location.search);
 const cards = new Map();      // the questions that wait for your answer
 let thinking = null;          // the bubble that shows what he is doing. Always the last one
 let pasted = false;           // is a text from somewhere else in your message?
-let ear = 'off';              // 'soon' while Windows gets ready to listen, 'now' while the microphone is on
+let ear = 'off';              // 'soon' while the voice typing of Windows opens, 'now' while the microphone is on
 
 function make(tag, className, text) {
   const node = document.createElement(tag);
@@ -38,12 +38,12 @@ function work(on) {
   showButton();
 }
 
-// Beside the text is one button: Stop while he is busy, Send when there is something to send, and else the microphone.
+// Beside the text is one button: Stop while he is busy, Send when there is something to send, and else the microphone. While that is
+// on, its red button stays.
 function showButton() {
   stop.hidden = !thinking;
-  send.hidden = !!thinking || !what.value.trim();
+  send.hidden = !!thinking || ear !== 'off' || !what.value.trim();
   mic.hidden = !stop.hidden || !send.hidden;
-  if (mic.hidden && ear !== 'off') teddy.send('listen', 'stop');      // the microphone is never on without its red button
 }
 what.addEventListener('input', showButton);
 
@@ -61,6 +61,7 @@ function tell(text, spoken = false) {
 
 form.addEventListener('submit', e => {
   e.preventDefault();
+  if (ear !== 'off') return enough('send');
   const text = what.value.trim();
   if (text && !thinking) tell(text);
 });
@@ -69,31 +70,72 @@ form.addEventListener('submit', e => {
 const ADDRESS = /^\s*(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(:\d+)?([/?#]\S*)?\s*$/i;
 what.addEventListener('beforeinput', ({ inputType, data }) => {
   if (/^insertFrom(Paste|Drop)/.test(inputType) && !ADDRESS.test(data)) pasted = true;
+  if (!/Composition/.test(inputType)) typing = true;
 });
 
 stop.addEventListener('click', () => { teddy.send('stop'); what.focus(); });
 
 /* ---------- When you talk to him ---------- */
 
+// The voice typing of Windows types what you say into the text field, a few words at a time. To the page that is a "composition",
+// and that is how it knows your voice from your keyboard. It ends when the cursor leaves the field. So that is how you stop here
+// too, and he only gets your words when the microphone is really off.
+
+const QUIET = 1300;      // you are done when no more words come for this long. Before that, Windows has waited a moment too
+const STUCK = 4000;      // the same, when Windows isn't sure yet about the last words
+const NOTHING = 8000;    // you didn't say anything at all
+let typing = false;      // you type as well, or did already. Then you also send it yourself
+let before = '';         // what was in the field before you talked
+let next = '';           // what to do when the microphone is off: 'send' your words, 'drop' them, or else leave them there
+let silence = 0;
+
+function listen() {
+  before = what.value;
+  typing = before.trim() !== '';
+  next = '';
+  showEmojis(false);      // and the cursor is in the field
+  teddy.send('listen', true);
+}
+function enough(then) {
+  next = then;
+  what.blur();
+  teddy.send('listen', false);
+}
+const done = () => enough(typing ? '' : 'send');
+function waitForMore(time) {
+  clearTimeout(silence);
+  if (ear === 'now') silence = setTimeout(done, time);
+}
+
 mic.title = opened.get('hotkey') ? `Talk to him (${opened.get('hotkey')})` : 'Talk to him';
+mic.addEventListener('mousedown', e => e.preventDefault());      // the cursor stays in the field
 mic.addEventListener('click', () => {
-  teddy.send('listen', { off: 'start', soon: 'stop', now: 'enough' }[ear]);
-  what.focus();
+  if (ear === 'off') listen();
+  else if (ear === 'soon') enough('drop');      // never mind
+  else done();
 });
+teddy.on('key', () => { if (!thinking && ear !== 'soon') mic.click(); });      // you pressed the hotkey
+what.addEventListener('input', e => waitForMore(e.isComposing ? STUCK : QUIET));
+what.addEventListener('compositionend', () => waitForMore(QUIET));
+what.addEventListener('blur', () => { if (ear !== 'off') teddy.send('listen', false); });      // you went somewhere else
+
 teddy.on('hearing', state => {
+  const was = ear;
   ear = state;
   mic.classList.toggle('on', state === 'now');
   mic.setAttribute('aria-pressed', state === 'now');
   what.placeholder = { soon: 'One moment…', now: 'Listening…', off: 'Say something' }[state];
-});
-// You pressed the hotkey.
-teddy.on('key', () => { if (!thinking && ear !== 'soon') mic.click(); });
-// What you said goes to him right away, unless you were typing something or he is still busy. Then you send it yourself.
-teddy.on('heard', text => {
-  if (!text) what.placeholder = 'I heard nothing';
-  else if (thinking || what.value.trim()) what.value = `${what.value} ${text}`.trim();
-  else return tell(text, true);
+  waitForMore(NOTHING);
   showButton();
+  if (state !== 'off') return;
+
+  what.blur();      // if the voice typing is still busy opening, this ends it
+  if (next === 'drop') what.value = before;
+  const text = what.value.trim();
+  if (next === 'send' && text && !thinking) tell(text, text !== before.trim());
+  else if (next === 'send' && !text && was === 'now') what.placeholder = 'I heard nothing';
+  showButton();
+  setTimeout(() => what.focus(), 150);
 });
 
 // more: he goes on with the job after this
@@ -176,6 +218,6 @@ document.getElementById('close').addEventListener('click', () => close());
 addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (!emojis.hidden) showEmojis(false);
-  else if (ear !== 'off') teddy.send('listen', 'stop');
+  else if (ear !== 'off') enough('drop');
   else close();
 });

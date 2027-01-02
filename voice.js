@@ -1,31 +1,31 @@
 'use strict';
 
-// Lets you talk to Teddy. voice.ps1 does the listening, with the speech recognition of Windows itself.
+// Lets you talk to Teddy, with the voice typing of Windows. That types what you say into the chat, like a keyboard.
 //
-// The microphone is only on after you press the microphone in the chat or the hotkey, and only for one sentence. Getting ready
-// takes Windows a few seconds, so after the first time the helper stays ready for a while. The microphone is off then.
+// voice.ps1 opens it, and watches the microphone. It is only on after you press the microphone in the chat or the hotkey. It goes
+// off when the cursor leaves the text field, so the chat does that when you are done (see ui/chat.js), and you do it when you go
+// to another window. Opening the helper takes a moment, so after the first time it stays ready for a while.
 
 const { startHelper } = require('./helper');
 
 const STAY_READY = 30 * 60_000;
 
-// What Windows says when it can't listen, what that means for you, and the page of the Windows settings that helps.
+// What went wrong, what you can do about it, and the page of the Windows settings that helps.
 const PROBLEMS = {
-  '0x80045509': ['Windows doesn\'t write down what you say yet. On the page I just opened, switch on "Online speech recognition". '
+  none: ['I can\'t find a microphone.'],
+  front: ['Another window was in front, so I didn\'t listen. Click in the text field below and press 🎤 again.'],
+  locked: ['Windows doesn\'t let anyone use the microphone. On the page I just opened, switch on "Microphone access" and '
+    + '"Let apps access your microphone". Then press 🎤 again.', 'ms-settings:privacy-microphone'],
+  online: ['Windows doesn\'t write down what you say yet. On the page I just opened, switch on "Online speech recognition". '
     + 'From then on, what you say to me goes to Microsoft, who turn it into text. Then press 🎤 again.', 'ms-settings:privacy-speech'],
-  '0x80070005': ['Windows doesn\'t let me use the microphone. On the page I just opened, switch on "Let desktop apps access your microphone". '
-    + 'Then press 🎤 again.', 'ms-settings:privacy-microphone'],
-};
-const STATUS = {
-  MicrophoneUnavailable: 'I can\'t find a microphone, or another app is using it.',
-  NetworkFailure: 'I need the internet to understand what you say.',
-  AudioQualityFailure: 'I couldn\'t make that out. Try again, a bit closer to the microphone.',
+  silent: ['The voice typing of Windows didn\'t start. Click in the text field below and press the Windows key + H. '
+    + 'Then Windows tells you what is wrong.'],
+  'still on': ['The voice typing of Windows doesn\'t want to stop. Press the Windows key + H to switch the microphone off.'],
 };
 
-// languages: the ones you use, the best first. onState: 'soon' while it gets ready, 'now' while the microphone is on, 'off'
-// afterwards. onText gets what you said, or '' if you said nothing. onTrouble gets the reason if it doesn't work, and maybe
-// a page of the Windows settings.
-function openEar({ languages, onState, onText, onTrouble }) {
+// onState: 'soon' while the voice typing opens, 'now' while the microphone is on, 'off' afterwards. onTrouble gets the reason if it
+// doesn't work, and maybe a page of the Windows settings.
+function openEar({ onState, onTrouble }) {
   let helper = null, state = 'off', timer = 0;
 
   function set(now) {
@@ -34,49 +34,39 @@ function openEar({ languages, onState, onText, onTrouble }) {
     if (state === 'off') timer = setTimeout(close, STAY_READY);
     onState(state);
   }
+  // If the microphone is still on, the helper switches it off before it goes.
   function close() {
     clearTimeout(timer);
-    helper?.stop();
+    helper?.end();
     helper = null;
   }
-  function hear({ listening, text, status, problem, words }) {
-    if (state === 'off') return;      // you already stopped it
-    if (listening) return set('now');
+  function hear({ on, problem }) {
+    if (state === 'off') return;
+    if (on) return set('now');
     set('off');
-    if (problem) return onTrouble(...PROBLEMS[problem] ?? [`Windows couldn't listen: ${words || problem}`]);
-    if (STATUS[status]) return onTrouble(STATUS[status]);
-    onText(text.trim());
+    if (problem) onTrouble(...PROBLEMS[problem]);
   }
 
   // The microphone stays off with this.
   function getReady() {
-    helper ??= startHelper('voice', { TEDDY_LANGUAGES: languages.join(',') }, hear, () => {
+    helper ??= startHelper('voice', {}, hear, () => {
       helper = null;
-      if (state !== 'off') hear({ problem: 'it stopped' });
+      if (state !== 'off') hear({ problem: 'silent' });
     });
     if (state === 'off') { clearTimeout(timer); timer = setTimeout(close, STAY_READY); }
   }
 
   return {
     getReady,
-    listen() {
+    // window: the number Windows gave the chat window. It has to be in front, with the cursor in the text field.
+    listen(window) {
       if (state !== 'off') return;
       set('soon');
       getReady();
-      helper.send('listen');
+      helper.send(`listen ${window}`);
     },
-    // You are done talking, before the silence says so. true: it was listening.
-    enough() {
-      if (state !== 'now') return false;
-      helper.send('enough');
-      return true;
-    },
-    // Never mind. Whatever it heard is thrown away.
-    stop() {
-      if (state === 'off') return;
-      close();
-      set('off');
-    },
+    // Makes sure that the microphone goes off. onState tells when it is.
+    stop() { if (state !== 'off') helper?.send('stop'); },
     close,
   };
 }

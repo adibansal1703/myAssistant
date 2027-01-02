@@ -28,6 +28,7 @@ function startHelper(name, env, onAnswer, onEnd) {
   return {
     send: line => child.stdin.write(`${line}\n`),
     stop() { over = true; child.kill(); },
+    end() { over = true; child.stdin.end(); },      // it may finish what it is doing first
   };
 }
 

@@ -6,7 +6,8 @@
 //  - His windows can't use the internet: web requests are blocked below.
 //  - The one exception is the chat, which you open yourself. What you type there goes to Claude (see claude.js), and so
 //    does what he looks at or reads to do what you ask (see hands.js).
-//  - The microphone is off until you press it in the chat, or press the hotkey. Then Windows listens to one sentence (see voice.js).
+//  - The microphone is off until you press it in the chat, or press the hotkey. Then the voice typing of Windows listens until you
+//    have said what you want (see voice.js).
 //  - He takes a picture of your screen only for that. It is never saved.
 //  - Settings, alarms, and what he remembers from your chats, are saved in %APPDATA%\Teddy, which OneDrive doesn't copy.
 //  - Window titles are only compared with the words in lines.txt. They are never saved.
@@ -226,6 +227,7 @@ function keepPrivate(all = false) {
 // The chat hides and comes back with him. It stays open meanwhile, so the conversation isn't lost.
 function setHidden(value) {
   hidden = value;
+  if (hidden) ear?.stop();
   if (hidden && ringing) stopRinging();
   if (hidden && waiting) pressed(false);
   if (hidden) return myWindows().forEach(w => w.hide());
@@ -571,16 +573,11 @@ function openChat() {
   if (settings.talks) openEars().getReady();
 }
 
-// Talking instead of typing. What you said comes back as text, and goes to him like a typed message.
+// Talking instead of typing. Windows types what you say into the chat, and from there it goes to him like any other message.
 let ear = null;
 function openEars() {
   return ear ??= openEar({
-    languages: app.getPreferredSystemLanguages(),
     onState: state => chat?.show('hearing', state),
-    onText: text => {
-      if (text && !settings.talks) { settings.talks = true; saveSettings(); }
-      chat?.show('heard', text.slice(0, 2000));
-    },
     onTrouble: (text, page) => {
       chat?.show('reply', { text, trouble: true, more: true });      // he may be busy with something else
       if (page) shell.openExternal(page);
@@ -596,12 +593,13 @@ function talk() {
 const fromChat = handler => (event, data) => { if (event.sender === chat?.window.webContents) handler(data); };
 
 ipcMain.on('chat', fromChat(({ text, pasted, spoken }) => {
-  if (typeof text === 'string' && text.trim()) chat.claude.ask(`${spoken === true ? '[spoken] ' : ''}${text.trim().slice(0, 2000)}`, pasted === true);
+  if (typeof text !== 'string' || !text.trim()) return;
+  if (spoken === true && !settings.talks) { settings.talks = true; saveSettings(); }
+  chat.claude.ask(`${spoken === true ? '[spoken] ' : ''}${text.trim().slice(0, 2000)}`, pasted === true);
 }));
-ipcMain.on('listen', fromChat(order => {
-  if (order === 'start') openEars().listen();
-  if (order === 'enough') ear?.enough();
-  if (order === 'stop') ear?.stop();
+ipcMain.on('listen', fromChat(on => {
+  if (on === true) openEars().listen(chat.window.getNativeWindowHandle().readBigUInt64LE());
+  else ear?.stop();
 }));
 ipcMain.on('answer', fromChat(({ id, yes }) => chat.questions.get(id)?.(yes === true)));
 ipcMain.on('stop', fromChat(() => {
