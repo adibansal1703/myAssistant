@@ -38,6 +38,9 @@ const SECRET = new RegExp([
   /\b[a-z]{5}\d{4}[a-z]\b/,                                                  // a PAN
   /\b(?:account|card|passport|licen[cs]e|aadhaa?r|iban|ssn)\b.*\d{6,}/,
   /\b(?:pass(?:word|code|phrase)s?|pins?|otp|cvv|cvc)\b(?:.{0,20}?(?:\bis\b|[:=])\s*\S|\D{0,20}\d{3,})/,
+  /\bpass(?:word|code|phrase)\s\S*\d/,                                        // "Netflix password hunter2"
+  // "Wifi key: blue-house-77" or "Door code 4521"
+  /\b(?:wi-?fi|network|hotspot|router|product|licen[cs]e|security|secret|access|private|api|recovery|backup|door|gate|alarm|locker|safe|unlock|entry)\s(?:\w+\s)?(?:key|code|combination)s?\b(?:.{0,20}?(?:\bis\b|[:=])\s*\S|\D{0,20}\d{3,}|\s\S*\d)/,
   /\b(?:sk|pk|rk|gh[opsu]|github_pat|xox[a-z]|akia)[-_]?[a-z0-9_-]{16,}/,     // a key
 ].map(kind => kind.source).join('|'), 'i');
 
@@ -52,7 +55,7 @@ function read(file) {
 }
 
 function write(file, lines) {
-  fs.writeFileSync(`${file}.new`, `${lines.join('\n')}\n`);
+  fs.writeFileSync(`${file}.new`, `${lines.join('\n')}\n`, { flush: true });      // flush: it is really on the disk before the swap
   fs.renameSync(`${file}.new`, file);      // swap in one step, so a crash can't leave half a list
 }
 

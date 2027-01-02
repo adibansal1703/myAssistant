@@ -1,0 +1,11 @@
+# Once a month GitHub looks for newer versions of Electron and the build tools, and suggests them in one pull request.
+# After you merge it: raise the version in package.json, run "npm run installer", and put dist/Teddy-Setup.exe in a new release.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      everything:
+        patterns: ["*"]
